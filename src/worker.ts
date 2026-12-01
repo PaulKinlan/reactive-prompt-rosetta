@@ -1,6 +1,6 @@
 import { handlePromptStep } from "./prompt-step.ts";
 
-export const STRICT_CSP =
+const STRICT_CSP =
   "default-src 'self'; " +
   "script-src 'self'; " +
   "style-src 'self' https://fonts.googleapis.com; " +
