@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reactive Prompt Models Rosetta Stone | Interactive Edge Lab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to interactive lab</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <span class="brand-kicker">Rosetta Lab</span>
+        <span class="brand-title">Reactive Prompt Architectures</span>
+      </div>
+      <nav class="topbar-nav" aria-label="Primary references">
+        <ul>
+          <li><a href="https://aifoc.us/projects/" target="_blank" rel="noopener noreferrer">Essay: Projects</a></li>
+          <li><a href="https://aifoc.us/latency/" target="_blank" rel="noopener noreferrer">Essay: Latency</a></li>
+          <li><a href="https://github.com/PaulKinlan/reactive-prompt-rosetta" target="_blank" rel="noopener noreferrer">GitHub: reactive-prompt-rosetta</a></li>
+          <li><a href="https://github.com/PaulKinlan/reactive-prompt" target="_blank" rel="noopener noreferrer">Spec: @paulkinlan/reactive-prompt</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="page-shell" tabindex="-1">
+    <section class="hero">
+      <h1>Reactive Prompt Models Rosetta Stone</h1>
+      <p class="hero-lead">
+        Side-by-side comparison of six reactive execution architectures for multi-step prompt graphs:
+        tracing how signal effects, explicit async resource state machines, WICG Observables, Salsa early-cutoff hashing,
+        keyed incremental view maintenance (IVM), and append-only human-pinned event logs handle runtime hazards.
+      </p>
+    </section>
+
+    <section class="why-callout" aria-label="Why this lab exists and what it is useful for">
+      <div class="why-callout-item">
+        <h2>Why this exists</h2>
+        <p>
+          Tagged-template prompt chains such as <code>@paulkinlan/reactive-prompt</code> simplify single-node cancellation,
+          yet multi-stage prompt graphs hit six failure modes: <code>undefined</code> cold starts, out-of-order overwrites,
+          diamond glitches, wording-jitter cascades, clobbered human edits, and O(N) list recomputes.
+        </p>
+      </div>
+      <div class="why-callout-item">
+        <h2>What it is good for</h2>
+        <p>
+          Measure API calls, aborted requests, token overhead, glitches, race corruptions, and lost manual edits across
+          six execution models before committing to an abstraction for browser Built-in AI or edge Worker pipelines.
+        </p>
+      </div>
+      <div class="why-callout-item">
+        <h2>What to try first</h2>
+        <p>
+          Click <strong>Run All 6 Tests Across All 6 Engines</strong> below to fill the comparison scorecard, then switch to
+          <strong>Spec-to-PRD Synthesizer</strong> to pin a manual Step 1 edit and watch how each engine resolves upstream updates.
+        </p>
+      </div>
+    </section>
+
+    <section class="concept-grid" aria-label="Architecture overview">
+      <article class="concept-card">
+        <h2>1. The Problem</h2>
+        <p>
+          Naive <code>accumulate()</code> + synchronous <code>effect()</code> graphs execute immediately on
+          <code>undefined</code> inputs, emit torn diamond epochs when parallel branches have unequal latency,
+          re-run downstream stages on cosmetic paraphrasing, overwrite human edits, and recompute entire N-row arrays.
+        </p>
+      </article>
+      <article class="concept-card">
+        <h2>2. The Goal</h2>
+        <p>
+          Isolate each structural mechanism—<code>AbortController</code> cancellation, epoch join barriers,
+          WICG <code>Observable</code> backpressure operators, canonical schema hashes, keyed row deltas, and
+          conflict-preserving event logs—so trade-offs stay visible and measurable.
+        </p>
+      </article>
+      <article class="concept-card">
+        <h2>3. How It Works</h2>
+        <p>
+          A pure ESM engine suite (<code>public/lib/engines.js</code>) drives both the 6 torture tests and the
+          5-node Spec-to-PRD DAG against either the deterministic simulator, abort-aware NDJSON streaming on
+          <code>POST /api/prompt-step</code>, or Chrome Built-in AI (<code>LanguageModel</code>).
+        </p>
+      </article>
+    </section>
+
+    <figure class="diagram-card">
+      <svg role="img" aria-labelledby="arch-title arch-desc" viewBox="0 0 960 270" width="960" height="270">
+        <title id="arch-title">Reactive Prompt Architecture Routing Diagram</title>
+        <desc id="arch-desc">
+          Flow from six prompt graph hazards on the left through six reactive execution models in the center
+          into the five-node Spec-to-PRD DAG on the right.
+        </desc>
+
+        <rect x="10" y="10" width="240" height="250" rx="6" class="svg-panel" />
+        <text x="26" y="34" class="svg-title">6 Structural Hazards</text>
+        <text x="26" y="64" class="svg-sub">1. Cold Boot undefined</text>
+        <text x="26" y="96" class="svg-sub">2. Rapid 5-Edit Burst</text>
+        <text x="26" y="128" class="svg-sub">3. Diamond A-&gt;B,C-&gt;D</text>
+        <text x="26" y="160" class="svg-sub">4. Wording Jitter</text>
+        <text x="26" y="192" class="svg-sub">5. Human Pin Overwrite</text>
+        <text x="26" y="224" class="svg-sub">6. N-Row List 1-Row Edit</text>
+
+        <rect x="290" y="10" width="350" height="250" rx="6" class="svg-panel" />
+        <text x="306" y="34" class="svg-title">6 Reactive Models</text>
+
+        <rect x="306" y="46" width="318" height="28" rx="4" class="svg-box-danger" />
+        <text x="316" y="64" class="svg-sub">1. naive-effect (accumulate + effect)</text>
+
+        <rect x="306" y="80" width="318" height="28" rx="4" class="svg-box-accent" />
+        <text x="316" y="98" class="svg-sub">2. async-resource (Resource + epoch barrier)</text>
+
+        <rect x="306" y="114" width="318" height="28" rx="4" class="svg-box-accent" />
+        <text x="316" y="132" class="svg-sub">3. wicg-observable (switch|exhaust|concat|merge)</text>
+
+        <rect x="306" y="148" width="318" height="28" rx="4" class="svg-box-ok" />
+        <text x="316" y="166" class="svg-sub">4. salsa-cutoff (canonical schemaHash cutoff)</text>
+
+        <rect x="306" y="182" width="318" height="28" rx="4" class="svg-box-ok" />
+        <text x="316" y="200" class="svg-sub">5. collection-ivm (keyed 1-row delta + rollup)</text>
+
+        <rect x="306" y="216" width="318" height="28" rx="4" class="svg-box-warn" />
+        <text x="316" y="234" class="svg-sub">6. event-sourced-pin (log + conflict + replay)</text>
+
+        <rect x="680" y="10" width="270" height="250" rx="6" class="svg-panel" />
+        <text x="696" y="34" class="svg-title">5-Node Spec-to-PRD DAG</text>
+        <rect x="700" y="48" width="230" height="32" rx="4" class="svg-box" />
+        <text x="712" y="68" class="svg-sub">0. Context + Constraints</text>
+
+        <rect x="700" y="96" width="108" height="34" rx="4" class="svg-box" />
+        <text x="708" y="117" class="svg-sub">1. Reqs (Pin)</text>
+        <rect x="822" y="96" width="108" height="34" rx="4" class="svg-box" />
+        <text x="832" y="117" class="svg-sub">2. Risks</text>
+
+        <rect x="700" y="148" width="230" height="34" rx="4" class="svg-box" />
+        <text x="712" y="169" class="svg-sub">3. Feature Table IVM (N=6)</text>
+
+        <rect x="700" y="200" width="230" height="36" rx="4" class="svg-box" />
+        <text x="712" y="222" class="svg-sub">4. Executive PRD Draft</text>
+
+        <path d="M 250 60 L 290 60 M 250 94 L 290 94 M 250 128 L 290 128 M 250 162 L 290 162 M 250 196 L 290 196 M 250 230 L 290 230" class="svg-edge" />
+        <path d="M 640 135 L 680 135" class="svg-edge-active" />
+        <path d="M 754 80 L 754 96 M 876 80 L 876 96 M 754 130 L 754 148 M 876 130 L 876 148 M 815 182 L 815 200" class="svg-edge" />
+      </svg>
+      <figcaption>
+        Figure 1: Each execution model addresses a distinct subset of prompt graph hazards before feeding the 5-node Spec-to-PRD pipeline.
+      </figcaption>
+    </figure>
+
+    <section class="try-guide" aria-label="Three quick experiments to try">
+      <div class="try-guide-header">
+        <h2>3 Things To Try</h2>
+        <span class="badge" id="chrome-ai-badge">LanguageModel: checking...</span>
+      </div>
+      <div class="try-grid">
+        <div class="try-card">
+          <p><strong>1. Trigger Rapid Burst Race:</strong> Run the 5-edit out-of-order burst across all 6 engines and compare <code>naive-effect</code> overwrites against <code>async-resource</code> aborts.</p>
+          <button type="button" id="try-burst-btn">Run 5-Edit Burst</button>
+        </div>
+        <div class="try-card">
+          <p><strong>2. Jitter + Diamond Skew:</strong> Switch to Tab 2 under <code>salsa-cutoff</code>, send paraphrased wording jitter, and inspect downstream <code>cutoffHits</code>.</p>
+          <button type="button" id="try-jitter-btn">Test Salsa Cutoff in PRD App</button>
+        </div>
+        <div class="try-card">
+          <p><strong>3. Pin Step 1 + Replay Log:</strong> Pin a manual compliance edit in Tab 2 under <code>event-sourced-pin</code>, mutate Context, and scrub the event log.</p>
+          <button type="button" id="try-pin-btn">Test Human Pin + Replay</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="tabs-bar">
+      <div class="tablist" role="tablist" aria-label="Lab modes">
+        <button type="button" role="tab" id="tab-simple" class="tab-btn" aria-selected="true" aria-controls="panel-simple">
+          Simple Tests (6 Torture Matrix)
+        </button>
+        <button type="button" role="tab" id="tab-complex" class="tab-btn" aria-selected="false" aria-controls="panel-complex" tabindex="-1">
+          Complex App Stress Test: Spec-to-PRD Synthesizer
+        </button>
+      </div>
+      <span class="runtime-pill" id="active-backend-pill">Backend: Simulated Fast</span>
+    </div>
+
+    <!-- TAB 1: SIMPLE TESTS -->
+    <section id="panel-simple" class="tab-panel" role="tabpanel" aria-labelledby="tab-simple">
+      <div class="panel-card">
+        <div class="controls-row">
+          <button type="button" id="run-all-btn" class="btn-primary">Run All 6 Tests Across All 6 Engines</button>
+          <div class="control-inline">
+            <label for="simple-wicg-op">WICG Operator:</label>
+            <select id="simple-wicg-op">
+              <option value="switchMap">switchMap (abort prior)</option>
+              <option value="exhaustMap">exhaustMap (drop while busy)</option>
+              <option value="concatMap">concatMap (FIFO queue)</option>
+              <option value="mergeMap">mergeMap (unbounded parallel)</option>
+            </select>
+          </div>
+          <div class="control-inline">
+            <input type="checkbox" id="simple-debounce-toggle">
+            <label for="simple-debounce-toggle">WICG Debounce (25ms)</label>
+          </div>
+          <div class="control-inline">
+            <label for="simple-backend-select">Executor:</label>
+            <select id="simple-backend-select">
+              <option value="simulated">Simulated Fast</option>
+              <option value="worker">Live Worker (/api/prompt-step)</option>
+              <option value="chrome-ai">Chrome Built-in AI (LanguageModel)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="torture-buttons" aria-label="Single torture test triggers">
+          <button type="button" class="torture-btn" data-test-id="cold-boot">1. Cold Boot undefined Trap</button>
+          <button type="button" class="torture-btn" data-test-id="rapid-burst">2. Rapid 5-Edit Burst</button>
+          <button type="button" class="torture-btn" data-test-id="diamond">3. Diamond Glitch (A-&gt;B,C-&gt;D)</button>
+          <button type="button" class="torture-btn" data-test-id="jitter">4. Wording Jitter Cascade</button>
+          <button type="button" class="torture-btn" data-test-id="human-pin">5. Human Edit + Upstream Change</button>
+          <button type="button" class="torture-btn" data-test-id="list-ivm">6. 10-Row List + 1-Row Edit</button>
+        </div>
+
+        <div class="table-wrap">
+          <table class="scorecard">
+            <caption>
+              Live Scorecard (<span id="scorecard-scope">Click a torture test or Run All to populate</span>). Click any engine row to inspect its core implementation below.
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Engine</th>
+                <th scope="col" class="num">Calls</th>
+                <th scope="col" class="num">Aborted</th>
+                <th scope="col" class="num">Cutoff / Reused</th>
+                <th scope="col" class="num">Glitches</th>
+                <th scope="col" class="num">Race Corruptions</th>
+                <th scope="col" class="num">Human Edits Lost</th>
+                <th scope="col" class="num">Est. Tokens</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody id="scorecard-body"></tbody>
+          </table>
+        </div>
+
+        <div class="two-col">
+          <div>
+            <div class="controls-row" id="code-engine-pills" role="group" aria-label="Select engine code snippet"></div>
+            <pre class="code-view" tabindex="0"><code id="engine-code-view"></code></pre>
+          </div>
+          <div class="panel-card">
+            <h3 id="simple-engine-heading">Selected Engine</h3>
+            <p id="simple-engine-mechanism"></p>
+            <div class="tradeoffs-grid">
+              <div class="tradeoff-col scales">
+                <h4>Where It Scales</h4>
+                <ul id="simple-scales-list"></ul>
+              </div>
+              <div class="tradeoff-col breaks">
+                <h4>Where It Breaks</h4>
+                <ul id="simple-breaks-list"></ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <details class="wire-details" name="wire-simple" open>
+        <summary>Torture Test Execution &amp; HTTP NDJSON Wire Log</summary>
+        <div class="wire-body">
+          <pre class="code-view" tabindex="0"><code id="simple-wire-log">Ready. Run any torture test to inspect step dispatches, aborts, schema hashes, and HTTP wire frames.</code></pre>
+        </div>
+      </details>
+    </section>
+
+    <!-- TAB 2: COMPLEX APP STRESS TEST -->
+    <section id="panel-complex" class="tab-panel" role="tabpanel" aria-labelledby="tab-complex" hidden>
+      <div class="panel-card">
+        <div class="controls-row">
+          <div class="control-field">
+            <label for="complex-engine-select">Active Reactive Engine</label>
+            <select id="complex-engine-select">
+              <option value="naive-effect">1. naive-effect (accumulate + effect)</option>
+              <option value="async-resource" selected>2. async-resource (Resource + Epoch Barrier)</option>
+              <option value="wicg-observable">3. wicg-observable (Observable + Operators)</option>
+              <option value="salsa-cutoff">4. salsa-cutoff (Canonical Schema Hash Cutoff)</option>
+              <option value="collection-ivm">5. collection-ivm (Keyed Row Delta IVM)</option>
+              <option value="event-sourced-pin">6. event-sourced-pin (Event Log + Human Pin)</option>
+            </select>
+          </div>
+
+          <div class="control-field">
+            <label for="complex-wicg-op">WICG Operator</label>
+            <select id="complex-wicg-op" disabled>
+              <option value="switchMap">switchMap</option>
+              <option value="exhaustMap">exhaustMap</option>
+              <option value="concatMap">concatMap</option>
+              <option value="mergeMap">mergeMap</option>
+            </select>
+          </div>
+
+          <div class="control-field">
+            <label for="complex-backend-select">Prompt Backend</label>
+            <select id="complex-backend-select">
+              <option value="simulated">Simulated Fast</option>
+              <option value="worker">Live Worker (/api/prompt-step)</option>
+              <option value="chrome-ai">Chrome Built-in AI (LanguageModel)</option>
+            </select>
+          </div>
+
+          <div class="control-field">
+            <label for="latency-slider">Base Step Latency (<span id="latency-value">140</span>ms)</label>
+            <input type="range" id="latency-slider" min="40" max="600" step="20" value="140">
+          </div>
+
+          <div class="control-field">
+            <label for="skew-slider">Diamond Skew B vs C (<span id="skew-value">180</span>ms)</label>
+            <input type="range" id="skew-slider" min="20" max="400" step="20" value="180">
+          </div>
+
+          <div class="control-inline">
+            <input type="checkbox" id="jitter-toggle">
+            <label for="jitter-toggle">Cosmetic Wording Jitter</label>
+          </div>
+        </div>
+
+        <div class="controls-row">
+          <button type="button" id="complex-run-btn" class="btn-primary">Run Spec-to-PRD DAG</button>
+          <button type="button" id="complex-burst-btn">Burst 3 Rapid Edits</button>
+          <button type="button" id="complex-jitter-btn">Send Paraphrase Jitter</button>
+          <button type="button" id="complex-diamond-btn">Trigger Diamond Skew</button>
+        </div>
+
+        <div class="metrics-strip" aria-label="Complex pipeline live metrics">
+          <div class="metric-box">
+            <div class="metric-label">Total Calls</div>
+            <div class="metric-value" id="m-calls">0</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Aborted / Dropped</div>
+            <div class="metric-value" id="m-aborted">0</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Cutoffs / Reused Rows</div>
+            <div class="metric-value" id="m-cutoffs">0</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Glitches / Races / Lost Pins</div>
+            <div class="metric-value" id="m-errors">0 / 0 / 0</div>
+          </div>
+        </div>
+
+        <div class="dag-wrap">
+          <svg id="dag-svg" role="img" aria-labelledby="dag-svg-title" viewBox="0 0 920 155" width="920" height="155">
+            <title id="dag-svg-title">Live 5-Node Spec-to-PRD DAG State</title>
+
+            <rect id="dag-node-input" x="14" y="46" width="150" height="62" rx="5" class="svg-box-ok" />
+            <text x="24" y="68" class="svg-title">0. Context</text>
+            <text id="dag-status-input" x="24" y="92" class="svg-sub">ready #0</text>
+
+            <rect id="dag-node-step1" x="210" y="12" width="176" height="58" rx="5" class="svg-box" />
+            <text x="220" y="34" class="svg-title">1. Reqs Extractor</text>
+            <text id="dag-status-step1" x="220" y="56" class="svg-sub">idle #0</text>
+
+            <rect id="dag-node-step2" x="210" y="84" width="176" height="58" rx="5" class="svg-box" />
+            <text x="220" y="106" class="svg-title">2. Risk Analyzer</text>
+            <text id="dag-status-step2" x="220" y="128" class="svg-sub">idle #0</text>
+
+            <rect id="dag-node-step3" x="442" y="46" width="206" height="62" rx="5" class="svg-box" />
+            <text x="454" y="68" class="svg-title">3. Feature Table IVM (6)</text>
+            <text id="dag-status-step3" x="454" y="92" class="svg-sub">idle #0</text>
+
+            <rect id="dag-node-step4" x="702" y="46" width="202" height="62" rx="5" class="svg-box" />
+            <text x="714" y="68" class="svg-title">4. Executive PRD</text>
+            <text id="dag-status-step4" x="714" y="92" class="svg-sub">idle #0</text>
+
+            <path d="M 164 66 L 210 41 M 164 88 L 210 113 M 386 41 L 442 66 M 386 113 L 442 88 M 648 77 L 702 77" class="svg-edge" />
+          </svg>
+        </div>
+
+        <div class="nodes-grid">
+          <div class="node-card node-card-wide">
+            <div class="node-head">
+              <h3>Node 0: Context + Constraints</h3>
+              <span class="badge" id="badge-input" data-status="ready">ready</span>
+            </div>
+            <label for="context-input" class="visually-hidden">Product specification context and constraints</label>
+            <textarea id="context-input">Build an offline-first field inspection web app with local indexed storage, deterministic sync, and P0 audit compliance.</textarea>
+          </div>
+
+          <div class="node-card">
+            <div class="node-head">
+              <h3>Node 1: Requirements Extractor</h3>
+              <span class="badge" id="badge-step1" data-status="idle">idle</span>
+            </div>
+            <div class="node-output" id="out-step1">Waiting to execute...</div>
+            <div class="pin-row">
+              <label for="pin-step1-input" class="visually-hidden">Manual human override for Step 1</label>
+              <input type="text" id="pin-step1-input" value="MANUAL PIN: Require SOC2 Type II encryption audit + offline queue.">
+              <button type="button" id="pin-step1-btn" class="btn-warn">Pin Manual Edit</button>
+            </div>
+            <div class="conflict-box" id="conflict-box" hidden>
+              <strong>Human Pin Conflict Preserved</strong>
+              <p>Upstream changed, so the new model proposal is staged without overwriting your pinned edit:</p>
+              <div class="conflict-proposal" id="conflict-proposal-text"></div>
+              <div class="controls-row">
+                <button type="button" id="resolve-keep-btn" class="btn-ok">Keep Human Pin</button>
+                <button type="button" id="resolve-accept-btn">Accept Model Proposal</button>
+                <button type="button" id="resolve-merge-btn">Merge Both</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="node-card">
+            <div class="node-head">
+              <h3>Node 2: Risk Analyzer (Parallel Diamond Branch)</h3>
+              <span class="badge" id="badge-step2" data-status="idle">idle</span>
+            </div>
+            <div class="node-output" id="out-step2">Waiting to execute...</div>
+          </div>
+
+          <div class="node-card node-card-wide">
+            <div class="node-head">
+              <h3>Node 3: Feature Table IVM (N = 6 Editable Rows)</h3>
+              <span class="badge" id="badge-step3" data-status="idle">idle</span>
+            </div>
+            <div class="node-output" id="out-step3">Edit any single row below to compare O(1) keyed delta updates vs. O(N) full-table recomputes.</div>
+            <div class="ivm-rows" id="ivm-rows-container"></div>
+          </div>
+
+          <div class="node-card node-card-wide">
+            <div class="node-head">
+              <h3>Node 4: Executive PRD Draft</h3>
+              <span class="badge" id="badge-step4" data-status="idle">idle</span>
+            </div>
+            <div class="node-output" id="out-step4">Waiting for upstream join...</div>
+          </div>
+        </div>
+
+        <div class="replay-panel" id="replay-panel" hidden>
+          <div class="node-head">
+            <h3>Event Log Time-Travel Replay (Model 6)</h3>
+            <span class="badge" id="replay-count-badge">0 events</span>
+          </div>
+          <div class="replay-controls">
+            <label for="replay-cursor">Cursor:</label>
+            <input type="range" id="replay-cursor" min="0" max="0" value="0">
+            <span class="badge" id="replay-cursor-label">0 / 0</span>
+          </div>
+          <div class="node-output" id="replay-snapshot-view">Append events by running context, pinning Step 1, or resolving conflicts.</div>
+        </div>
+
+        <div class="panel-card">
+          <h3 id="complex-tradeoff-heading">Where This Model Scales vs. Where It Breaks</h3>
+          <p id="complex-tradeoff-mechanism"></p>
+          <div class="tradeoffs-grid">
+            <div class="tradeoff-col scales">
+              <h4>Where It Scales</h4>
+              <ul id="complex-scales-list"></ul>
+            </div>
+            <div class="tradeoff-col breaks">
+              <h4>Where It Breaks</h4>
+              <ul id="complex-breaks-list"></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <details class="wire-details" name="wire" open>
+        <summary>Live Wire &amp; Execution Event Log (POST /api/prompt-step &amp; State Transitions)</summary>
+        <div class="wire-body">
+          <pre class="code-view" tabindex="0"><code id="complex-wire-log">Ready. Trigger an update above to trace HTTP NDJSON frames, aborts, barriers, cutoffs, and conflicts.</code></pre>
+        </div>
+      </details>
+
+      <details class="wire-details" name="wire">
+        <summary>Selected Engine Core Loop Reference</summary>
+        <div class="wire-body">
+          <pre class="code-view" tabindex="0"><code id="complex-code-view"></code></pre>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>
+      Reactive Prompt Models Rosetta Stone — companion interactive lab for
+      <a href="https://github.com/PaulKinlan/reactive-prompt" target="_blank" rel="noopener noreferrer">@paulkinlan/reactive-prompt</a>,
+      <a href="https://aifoc.us/projects/" target="_blank" rel="noopener noreferrer">aifoc.us/projects</a>, and
+      <a href="https://aifoc.us/latency/" target="_blank" rel="noopener noreferrer">aifoc.us/latency</a>.
+    </p>
+  </footer>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
