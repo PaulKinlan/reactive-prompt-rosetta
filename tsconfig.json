@@ -14,7 +14,7 @@
   },
   "include": [
     "src/**/*.ts",
-    "public/lib/engines.js",
-    "public/lib/engines.d.ts"
+    "public/lib/**/*.js",
+    "public/lib/**/*.d.ts"
   ]
 }

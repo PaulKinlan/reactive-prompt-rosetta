@@ -12,17 +12,26 @@ const STRICT_CSP =
   "form-action 'self'; " +
   "frame-ancestors 'self' https://aifoc.us https://*.aifoc.us http://localhost:* http://127.0.0.1:*;";
 
-function withSecurityHeaders(response: Response, extraHeaders?: Record<string, string>): Response {
+function withSecurityHeaders(
+  response: Response,
+  isHtml: boolean,
+  extraHeaders?: Record<string, string>,
+  method = "GET"
+): Response {
   const headers = new Headers(response.headers);
-  headers.set("Content-Security-Policy", STRICT_CSP);
+  headers.delete("X-Frame-Options");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  if (isHtml) {
+    headers.set("Content-Security-Policy", STRICT_CSP);
+  }
   if (extraHeaders) {
     for (const [k, v] of Object.entries(extraHeaders)) {
       headers.set(k, v);
     }
   }
-  return new Response(response.body, {
+  return new Response(method === "HEAD" ? null : response.body, {
     status: response.status,
     statusText: response.statusText,
     headers,
@@ -59,12 +68,28 @@ export default {
           headers: request.headers,
         });
         const assetResp = await env.ASSETS.fetch(assetReq);
-        return withSecurityHeaders(assetResp, {
-          "Cache-Control": "public, max-age=0, must-revalidate",
-        });
+        return withSecurityHeaders(
+          assetResp,
+          true,
+          {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-cache",
+          },
+          request.method
+        );
       }
 
-      return await env.ASSETS.fetch(request);
+      const assetResp = await env.ASSETS.fetch(request);
+      const isNoCacheAsset =
+        url.pathname === "/styles.css" ||
+        url.pathname === "/app.js" ||
+        url.pathname.startsWith("/lib/");
+      return withSecurityHeaders(
+        assetResp,
+        false,
+        isNoCacheAsset ? { "Cache-Control": "no-cache" } : undefined,
+        request.method
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.error(

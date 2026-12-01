@@ -191,11 +191,18 @@ test("7. Worker POST /api/prompt-step streams valid NDJSON and stops on AbortSig
   );
 });
 
-test("8. Worker GET / applies strict CSP header with frame-ancestors and routes API cleanly", async () => {
+test("8. Worker GET / and static assets apply strict CSP, no-cache headers, and route API cleanly", async () => {
   const html = fs.readFileSync(path.join(ROOT, "public/index.html"), "utf8");
   const fakeEnv = {
     ASSETS: {
-      async fetch() {
+      async fetch(req) {
+        const pathname = new URL(req.url).pathname;
+        if (pathname.endsWith(".css")) {
+          return new Response("body{}", { status: 200, headers: { "Content-Type": "text/css" } });
+        }
+        if (pathname.endsWith(".js")) {
+          return new Response("export {};", { status: 200, headers: { "Content-Type": "text/javascript" } });
+        }
         return new Response(html, {
           status: 200,
           headers: { "Content-Type": "text/html; charset=utf-8" },
@@ -208,6 +215,22 @@ test("8. Worker GET / applies strict CSP header with frame-ancestors and routes 
   const csp = resp.headers.get("Content-Security-Policy") ?? "";
   assert.match(csp, /script-src 'self'/);
   assert.match(csp, /frame-ancestors 'self' https:\/\/aifoc\.us https:\/\/\*\.aifoc\.us http:\/\/localhost:\* http:\/\/127\.0\.0\.1:\*/);
+  assert.equal(resp.headers.get("Cache-Control"), "no-cache");
+  assert.equal(resp.headers.get("X-Frame-Options"), null);
+
+  for (const assetPath of [
+    "/index.html",
+    "/styles.css",
+    "/app.js",
+    "/lib/engines.js",
+    "/lib/syntax-highlight.js",
+  ]) {
+    const assetResp = await worker.fetch(new Request(`https://example.test${assetPath}`), fakeEnv, /** @type {any} */ ({}));
+    assert.equal(assetResp.status, 200);
+    assert.equal(assetResp.headers.get("Cache-Control"), "no-cache", `Expected no-cache for ${assetPath}`);
+    assert.equal(assetResp.headers.get("X-Frame-Options"), null);
+    assert.equal(assetResp.headers.get("X-Content-Type-Options"), "nosniff");
+  }
 
   const healthResp = await worker.fetch(new Request("https://example.test/api/health"), fakeEnv, /** @type {any} */ ({}));
   assert.equal(healthResp.status, 200);
@@ -241,11 +264,15 @@ test("10. Static security, CSP, and plain-language invariants hold across all fi
   assert.equal(/\sstyle\s*=/.test(html), false, "HTML must contain zero inline style attributes");
   assert.equal(/<style[\s>]/i.test(html), false, "HTML must contain zero <style> tags");
   assert.equal(/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), false, "HTML must contain zero inline <script> tags");
+  assert.equal(/\son[a-z]+\s*=/i.test(html), false, "HTML must contain zero inline on*= handlers");
+  assert.equal(/\bsrcdoc\s*=/i.test(html), false, "HTML must contain zero srcdoc attributes");
 
-  const appJs = fs.readFileSync(path.join(ROOT, "public/app.js"), "utf8");
-  const enginesJs = fs.readFileSync(path.join(ROOT, "public/lib/engines.js"), "utf8");
-  assert.equal(/innerHTML/.test(appJs), false, "app.js must contain zero innerHTML");
-  assert.equal(/innerHTML/.test(enginesJs), false, "engines.js must contain zero innerHTML");
+  const unsafeSinkRe =
+    /\b(innerHTML|outerHTML|insertAdjacentHTML|setHTMLUnsafe|createContextualFragment|document\.write|eval)\b|\bnew\s+Function\b|\bsrcdoc\b/;
+  for (const rel of ["public/app.js", "public/lib/engines.js", "public/lib/syntax-highlight.js"]) {
+    const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    assert.equal(unsafeSinkRe.test(src), false, `${rel} must contain zero unsafe HTML/script sinks`);
+  }
 
   const bannedWords = /\b(thinks|believes|knows|understands|wants|learns|remembers|brain)\b/i;
   for (const rel of ["public/index.html", "public/app.js", "public/lib/engines.js", "src/worker.ts", "src/prompt-step.ts", "README.md"]) {

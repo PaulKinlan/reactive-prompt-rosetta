@@ -8,6 +8,7 @@ import {
   runDeterministicPromptStep,
   runTortureTest,
 } from "/lib/engines.js";
+import { highlightElement } from "/lib/syntax-highlight.js";
 
 /**
  * Helper to clear an element and append new child nodes via DOM APIs only.
@@ -32,21 +33,36 @@ function renderBulletList(ul, items) {
   replaceNodes(ul, nodes);
 }
 
+/** @type {WeakMap<HTMLElement, string[]>} */
+const logBuffers = new WeakMap();
+
 /**
- * Append a formatted line to a dark <pre><code> log buffer (capped at 120 lines).
+ * Reset a dark <pre><code> log buffer cleanly.
+ * @param {HTMLElement} codeEl
+ */
+function clearLogLines(codeEl) {
+  logBuffers.set(codeEl, []);
+  codeEl.textContent = "";
+}
+
+/**
+ * Append a formatted line to a dark <pre><code> log buffer (capped at 120 lines)
+ * and render syntax-highlighted wire tokens using DOM nodes only.
  * @param {HTMLElement} codeEl
  * @param {string} line
  */
 function appendLogLine(codeEl, line) {
-  const existing = codeEl.textContent ? codeEl.textContent.split("\n") : [];
-  if (existing.length === 1 && existing[0].startsWith("Ready.")) {
-    existing.length = 0;
+  let existing = logBuffers.get(codeEl);
+  if (!existing) {
+    const seed = codeEl.textContent ? codeEl.textContent.split("\n") : [];
+    existing = seed.length === 1 && seed[0].startsWith("Ready.") ? [] : seed;
+    logBuffers.set(codeEl, existing);
   }
   existing.push(line);
   if (existing.length > 120) {
     existing.splice(0, existing.length - 120);
   }
-  codeEl.textContent = existing.join("\n");
+  highlightElement(codeEl, existing.join("\n"), "wire");
   const pre = codeEl.parentElement;
   if (pre) {
     pre.scrollTop = pre.scrollHeight;
@@ -331,7 +347,7 @@ async function initApp() {
   function renderEngineCodeViewer(engineId) {
     selectedCodeEngine = engineId;
     const def = ENGINE_DEFS[engineId];
-    engineCodeView.textContent = def.codeSnippet;
+    highlightElement(engineCodeView, def.codeSnippet, "js");
     simpleEngineHeading.textContent = `${def.name} (${def.id})`;
     simpleEngineMechanism.textContent = def.mechanism;
     renderBulletList(simpleScalesList, def.scalesWhere);
@@ -433,7 +449,7 @@ async function initApp() {
       backendMode === "worker" ? "Worker /api/prompt-step" : backendMode === "chrome-ai" ? "Chrome LanguageModel" : "Simulated Fast"
     );
     scorecardScope.textContent = `${testMeta?.label ?? testId} (${simpleWicgOp.value})`;
-    simpleWireLog.textContent = "";
+    clearLogLines(simpleWireLog);
     appendLogLine(simpleWireLog, `=== Running "${testMeta?.label ?? testId}" across all 6 engines ===`);
 
     const executor = createBackendExecutor(backendMode, (line) => appendLogLine(simpleWireLog, line));
@@ -495,7 +511,7 @@ async function initApp() {
       backendMode === "worker" ? "Worker /api/prompt-step" : backendMode === "chrome-ai" ? "Chrome LanguageModel" : "Simulated Fast"
     );
     scorecardScope.textContent = `All 6 Torture Tests Aggregated (${simpleWicgOp.value})`;
-    simpleWireLog.textContent = "";
+    clearLogLines(simpleWireLog);
     appendLogLine(simpleWireLog, "=== Running 6x6 Matrix (36 reactive simulations) ===");
 
     const executor = createBackendExecutor(backendMode, (line) => appendLogLine(simpleWireLog, line));
@@ -662,7 +678,7 @@ async function initApp() {
     const def = ENGINE_DEFS[engineId];
     complexTradeoffHeading.textContent = `Where ${def.name} Scales vs. Where It Breaks`;
     complexTradeoffMechanism.textContent = def.mechanism;
-    complexCodeView.textContent = def.codeSnippet;
+    highlightElement(complexCodeView, def.codeSnippet, "js");
     renderBulletList(complexScalesList, def.scalesWhere);
     renderBulletList(complexBreaksList, def.breaksWhere);
   }
@@ -855,6 +871,17 @@ async function initApp() {
     contextInput.value = nextText;
     await session.updateContext(nextText, { jitter: false });
   });
+
+  // Highlight static setup code blocks via pure DOM nodes.
+  for (const codeEl of document.querySelectorAll("code[data-lang]")) {
+    if (
+      codeEl instanceof HTMLElement &&
+      codeEl !== engineCodeView &&
+      codeEl !== complexCodeView
+    ) {
+      highlightElement(codeEl);
+    }
+  }
 
   syncComplexExecutor();
   renderComplexSnapshot(session.getSnapshot());
