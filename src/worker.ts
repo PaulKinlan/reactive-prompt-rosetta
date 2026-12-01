@@ -60,7 +60,7 @@ export default {
         });
         const assetResp = await env.ASSETS.fetch(assetReq);
         return withSecurityHeaders(assetResp, {
-          "Cache-Control": "public, max-age=60",
+          "Cache-Control": "public, max-age=0, must-revalidate",
         });
       }
 

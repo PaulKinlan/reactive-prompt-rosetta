@@ -63,6 +63,179 @@
         </p>
       </div>
     </section>
+    <nav class="lab-jump-bar" aria-label="Quick section navigation">
+      <a class="jump-pill jump-pill-code" href="#developer-code">&lt;/&gt; Code &amp; Page Setup</a>
+      <a class="jump-pill jump-pill-demo" href="#live-demo">&#9654; Skip to Live Interactive Demo</a>
+    </nav>
+    <section id="developer-code" class="dev-blueprint" aria-label="Developer code and future of web development blueprint">
+      <div class="blueprint-header">
+        <span class="blueprint-eyebrow">Developer Code &amp; Future of Web Development</span>
+        <h2>What You Actually Write With This Pattern</h2>
+        <p class="blueprint-intro">
+          Multi-stage prompt graphs fail when synchronous <code>effect()</code> closures fire on <code>undefined</code> inputs, overlap without cancellation, propagate wording jitter, and clobber manual edits. Replacing implicit callbacks with epoch-gated resources, WICG <code>when()</code> concurrency operators, canonical schema-hash cutoffs, keyed row deltas, and event-sourced pins isolates each failure mode.
+        </p>
+        <div class="blueprint-files" aria-label="Real implementation source files">
+          <span class="blueprint-files-label">Real source files:</span>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-prompt-rosetta/blob/main/public/index.html" target="_blank" rel="noopener noreferrer">public/index.html</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-prompt-rosetta/blob/main/public/lib/engines.js" target="_blank" rel="noopener noreferrer">public/lib/engines.js</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-prompt-rosetta/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">public/app.js</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-prompt-rosetta/blob/main/src/worker.ts" target="_blank" rel="noopener noreferrer">src/worker.ts</a>
+        </div>
+      </div>
+      <div class="blueprint-compare">
+        <div class="blueprint-col">
+          <span class="blueprint-col-label blueprint-label-today">Today's pattern (the friction)</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code>// Raw @paulkinlan/reactive-prompt effect() chain (unguarded)
+const reqs = signal(undefined);
+const prd = signal("");
+
+effect(() =&gt; {
+  // 1. Cold boot fires immediately with literal "undefined"
+  const p = prompt`Extract specs for: ${specInput.value}`;
+  // 2. No AbortController: slow v1 overwrites fast v5
+  // 3. Overwrites manual user edits stored in reqs.value
+  runModel(p).then((out) =&gt; { reqs.value = out.text; });
+});
+
+effect(() =&gt; {
+  // 4. Diamond A-&gt;B,C-&gt;D runs on torn epochs; punctuation jitter cascades
+  runModel(prompt`Draft PRD: ${reqs.value} + ${risks.value}`)
+    .then((out) =&gt; { prd.value = out.text; });
+});</code></pre>
+        </div>
+        <div class="blueprint-col">
+          <span class="blueprint-col-label blueprint-label-future">With this pattern (what you author)</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code>// Epoch-gated Resource + WICG when() + Salsa cutoff + Event-Sourced Pin
+const draft$ = specEl.when("input")
+  .filter((val) =&gt; val !== undefined)
+  .switchMap((val, signal) =&gt;
+    joinEpochBarrier(epoch, [
+      step1.run(val, { signal }),
+      step2.run(val, { signal }),
+    ])
+  );
+
+// Skip step3/step4 when canonical schemaHash matches prior epoch
+if (s1NewHash === s1PrevHash &amp;&amp; s2NewHash === s2PrevHash) {
+  nodes.step3.status = "cutoff-cached";
+  return cachedStep3;
+}
+// Pinned human edits stay intact; upstream updates record proposals
+if (nodes.step1.pinned) eventLog.push({ type: "ConflictDetected", proposal });</code></pre>
+        </div>
+      </div>
+      <details class="blueprint-details blueprint-setup" open>
+        <summary>Complete Page Setup: Real Definition, HTML Markup &amp; Wiring</summary>
+        <p class="blueprint-setup-note">Complete workbench wiring: switcher controls in <code>public/index.html</code>, full <code>ENGINE_DEFS</code> descriptors and Salsa canonical <code>schema</code> fingerprint in <code>public/lib/engines.js</code>, and NDJSON streaming across <code>public/app.js</code> and <code>src/worker.ts</code>.</p>
+        <pre class="code-view blueprint-code" tabindex="0"><code>&lt;!-- 1. Page HTML Setup (public/index.html) --&gt;
+&lt;select id="complex-engine-select"&gt;
+  &lt;option value="naive-effect"&gt;1. naive-effect (accumulate + effect)&lt;/option&gt;
+  &lt;option value="async-resource" selected&gt;2. async-resource (Resource + Epoch Barrier)&lt;/option&gt;
+  &lt;option value="wicg-observable"&gt;3. wicg-observable (Observable + Operators)&lt;/option&gt;
+  &lt;option value="salsa-cutoff"&gt;4. salsa-cutoff (Canonical Schema Hash Cutoff)&lt;/option&gt;
+  &lt;option value="collection-ivm"&gt;5. collection-ivm (Keyed Row Delta IVM)&lt;/option&gt;
+  &lt;option value="event-sourced-pin"&gt;6. event-sourced-pin (Event Log + Human Pin)&lt;/option&gt;
+&lt;/select&gt;
+&lt;select id="complex-wicg-op"&gt;
+  &lt;option value="switchMap"&gt;switchMap&lt;/option&gt;&lt;option value="exhaustMap"&gt;exhaustMap&lt;/option&gt;
+  &lt;option value="concatMap"&gt;concatMap&lt;/option&gt;&lt;option value="mergeMap"&gt;mergeMap&lt;/option&gt;
+&lt;/select&gt;
+&lt;select id="complex-backend-select"&gt;
+  &lt;option value="simulated"&gt;Simulated Fast&lt;/option&gt;
+  &lt;option value="worker"&gt;Live Worker (/api/prompt-step)&lt;/option&gt;
+  &lt;option value="chrome-ai"&gt;Chrome Built-in AI (LanguageModel)&lt;/option&gt;
+&lt;/select&gt;
+&lt;textarea id="context-input"&gt;Build an offline-first field inspection web app...&lt;/textarea&gt;
+&lt;button type="button" id="pin-step1-btn"&gt;Pin Manual Edit&lt;/button&gt;
+&lt;script type="module" src="/app.js"&gt;&lt;/script&gt;
+
+// 2. ENGINE_DEFS + Canonical Schema Hash &amp; Epoch Join (public/lib/engines.js)
+export const ENGINE_IDS = ["naive-effect", "async-resource", "wicg-observable", "salsa-cutoff", "collection-ivm", "event-sourced-pin"];
+export const ENGINE_DEFS = {
+  "async-resource": {
+    id: "async-resource",
+    name: "Async Resource + Epoch Barrier",
+    tagline: "Explicit Resource&lt;T&gt; state machine + AbortController + join barrier",
+    mechanism: "Tracks idle|pending|streaming|ready|stale|error|aborted per node, aborts superseded epochs, and blocks joins until all inputs match the target epoch.",
+    scalesWhere: ["Deterministic cancellation under rapid user typing via AbortSignal propagation.", "Eliminates diamond glitches on deep multi-branch DAGs via epoch join barriers."],
+    breaksWhere: ["Cosmetic wording changes still re-trigger every downstream stage.", "Does not protect manual user edits when upstream inputs change."],
+  },
+  "salsa-cutoff": {
+    id: "salsa-cutoff",
+    name: "Salsa / Adapton Early Cutoff",
+    tagline: "Structured JSON output + canonical schema-hash verification",
+    mechanism: "Separates prose rendering from canonical JSON schema fingerprints. If an upstream step re-runs on wording jitter and emits the same schemaHash, downstream nodes stay cached.",
+    scalesWhere: ["Cuts downstream LLM token spend when upstream phrasing fluctuates without changing semantics.", "Pairs with epoch barriers and AbortController for glitch-free verification."],
+    breaksWhere: ["Requires upstream steps to emit deterministic structured schemas alongside prose.", "Does not model interactive human ownership or merge conflicts."],
+  },
+};
+const schema = {
+  step: spec.step,
+  subject: keywords.slice(0, 3).join("-") || "general-spec",
+  keywords,
+  priority, // "P0" | "P1" | "P2"
+  constraints, // ["offline-first", "on-device", "audit-trail", "bounded-latency"] | ["standard-sla"]
+  rowKey: spec.rowKey ?? null,
+};
+const schemaHash = canonicalHash(schema); // 64-bit FNV-1a over sorted keys
+
+// 3. Page Bootstrap &amp; /api/prompt-step Wiring (public/app.js + src/worker.ts)
+const session = createSpecToPrdSession({
+  engineId: complexEngineSelect.value,
+  wicgOperator: complexWicgOp.value,
+  onStateChange: renderComplexSnapshot,
+  onLog: (entry) =&gt; appendLogLine(complexWireLog, `[${entry.engineId} e#${entry.epoch}] ${entry.event}`),
+});
+session.setExecutor(createBackendExecutor(complexBackendSelect.value, appendWire));
+// createBackendExecutor("worker") posts to /api/prompt-step with AbortSignal:
+const response = await fetch("/api/prompt-step", {
+  method: "POST", headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ step: spec.step, input: spec.input, latencyMs, jitterSeed, epoch, rowKey }),
+  signal: opts.signal,
+});
+// src/worker.ts -&gt; src/prompt-step.ts streams NDJSON frames bound to request.signal:
+if (url.pathname === "/api/prompt-step") return await handlePromptStep(request);</code></pre>
+      </details>
+      <details class="blueprint-details">
+        <summary>Core Plumbing Required Today (Browser + Edge / Protocol Contract)</summary>
+        <pre class="code-view blueprint-code" tabindex="0"><code>// public/lib/engines.js — Epoch Join Barrier &amp; Salsa Early Cutoff (maybeJoin)
+if (sig1.aborted || sig2.aborted) return;
+if (useBarrier &amp;&amp; (s1DoneEpoch !== runEpoch || s2DoneEpoch !== runEpoch)) {
+  emitLog("barrier:waiting", { runEpoch, s1DoneEpoch, s2DoneEpoch });
+  return;
+}
+if (engineId === "salsa-cutoff" &amp;&amp; s1PrevHash &amp;&amp; s2PrevHash
+    &amp;&amp; s1NewHash === s1PrevHash &amp;&amp; s2NewHash === s2PrevHash) {
+  metrics.cutoffHits += 2;
+  nodes.step3.status = "cutoff-cached";
+  nodes.step4.status = "cutoff-cached";
+  emitLog("salsa:early-cutoff", { runEpoch, s1SchemaHash: s1NewHash, s2SchemaHash: s2NewHash });
+  return;
+}
+
+// src/worker.ts + src/prompt-step.ts — Abort-aware NDJSON stream
+if (url.pathname === "/api/prompt-step") return await handlePromptStep(request);
+const stream = createPromptStepStream(params, request.signal);
+return new Response(stream, {
+  headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" }
+});</code></pre>
+      </details>
+      <div class="blueprint-shifts">
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">What disappears</span>
+          <p>Ad-hoc boolean busy flags, manual timer debounce wrappers, literal <code>"undefined"</code> prompt invocations, and silent overwrites of user-edited outputs.</p>
+        </div>
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">What becomes explicit</span>
+          <p>Per-node <code>Resource&lt;T&gt;</code> lifecycles (<code>idle</code>, <code>pending</code>, <code>streaming</code>, <code>ready</code>, <code>conflict</code>), epoch join barriers, concurrency operators (<code>switchMap</code>, <code>exhaustMap</code>, <code>concatMap</code>), canonical <code>schemaHash</code> cutoffs, and keyed row deltas.</p>
+        </div>
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">Platform gaps remaining</span>
+          <p>Browser DOM signals and WICG <code>EventTarget.prototype.when()</code> are not yet shipped uniformly across engines, and built-in <code>LanguageModel</code> sessions do not enforce graph epoch barriers, schema-hash memoization, or conflict logs.</p>
+        </div>
+      </div>
+    </section>
+    <div id="live-demo" class="live-demo-anchor" tabindex="-1"></div>
 
     <section class="concept-grid" aria-label="Architecture overview">
       <article class="concept-card">
@@ -484,174 +657,6 @@
       </details>
     </section>
 
-    <section class="dev-blueprint" aria-label="Developer code and future of web development blueprint">
-      <div class="blueprint-header">
-        <span class="blueprint-eyebrow">Developer Code &amp; Future of Web Development</span>
-        <h2>What You Actually Write With This Pattern</h2>
-        <p class="blueprint-intro">
-          Multi-stage prompt graphs fail when synchronous <code>effect()</code> closures fire on <code>undefined</code> inputs, overlap without cancellation, propagate wording jitter, and clobber manual edits. Replacing implicit callbacks with epoch-gated resources, WICG <code>when()</code> concurrency operators, canonical schema-hash cutoffs, keyed row deltas, and event-sourced pins isolates each failure mode.
-        </p>
-        <div class="blueprint-files" aria-label="Real implementation source files">
-          <span class="blueprint-files-label">Real source files:</span>
-          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-prompt-rosetta/blob/main/public/index.html" target="_blank" rel="noopener noreferrer">public/index.html</a>
-          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-prompt-rosetta/blob/main/public/lib/engines.js" target="_blank" rel="noopener noreferrer">public/lib/engines.js</a>
-          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-prompt-rosetta/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">public/app.js</a>
-          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-prompt-rosetta/blob/main/src/worker.ts" target="_blank" rel="noopener noreferrer">src/worker.ts</a>
-        </div>
-      </div>
-      <div class="blueprint-compare">
-        <div class="blueprint-col">
-          <span class="blueprint-col-label blueprint-label-today">Today's pattern (the friction)</span>
-          <pre class="code-view blueprint-code" tabindex="0"><code>// Raw @paulkinlan/reactive-prompt effect() chain (unguarded)
-const reqs = signal(undefined);
-const prd = signal("");
-
-effect(() =&gt; {
-  // 1. Cold boot fires immediately with literal "undefined"
-  const p = prompt`Extract specs for: ${specInput.value}`;
-  // 2. No AbortController: slow v1 overwrites fast v5
-  // 3. Overwrites manual user edits stored in reqs.value
-  runModel(p).then((out) =&gt; { reqs.value = out.text; });
-});
-
-effect(() =&gt; {
-  // 4. Diamond A-&gt;B,C-&gt;D runs on torn epochs; punctuation jitter cascades
-  runModel(prompt`Draft PRD: ${reqs.value} + ${risks.value}`)
-    .then((out) =&gt; { prd.value = out.text; });
-});</code></pre>
-        </div>
-        <div class="blueprint-col">
-          <span class="blueprint-col-label blueprint-label-future">With this pattern (what you author)</span>
-          <pre class="code-view blueprint-code" tabindex="0"><code>// Epoch-gated Resource + WICG when() + Salsa cutoff + Event-Sourced Pin
-const draft$ = specEl.when("input")
-  .filter((val) =&gt; val !== undefined)
-  .switchMap((val, signal) =&gt;
-    joinEpochBarrier(epoch, [
-      step1.run(val, { signal }),
-      step2.run(val, { signal }),
-    ])
-  );
-
-// Skip step3/step4 when canonical schemaHash matches prior epoch
-if (s1NewHash === s1PrevHash &amp;&amp; s2NewHash === s2PrevHash) {
-  nodes.step3.status = "cutoff-cached";
-  return cachedStep3;
-}
-// Pinned human edits stay intact; upstream updates record proposals
-if (nodes.step1.pinned) eventLog.push({ type: "ConflictDetected", proposal });</code></pre>
-        </div>
-      </div>
-      <details class="blueprint-details blueprint-setup" open>
-        <summary>Complete Page Setup: Real Definition, HTML Markup &amp; Wiring</summary>
-        <p class="blueprint-setup-note">Complete workbench wiring: switcher controls in <code>public/index.html</code>, full <code>ENGINE_DEFS</code> descriptors and Salsa canonical <code>schema</code> fingerprint in <code>public/lib/engines.js</code>, and NDJSON streaming across <code>public/app.js</code> and <code>src/worker.ts</code>.</p>
-        <pre class="code-view blueprint-code" tabindex="0"><code>&lt;!-- 1. Page HTML Setup (public/index.html) --&gt;
-&lt;select id="complex-engine-select"&gt;
-  &lt;option value="naive-effect"&gt;1. naive-effect (accumulate + effect)&lt;/option&gt;
-  &lt;option value="async-resource" selected&gt;2. async-resource (Resource + Epoch Barrier)&lt;/option&gt;
-  &lt;option value="wicg-observable"&gt;3. wicg-observable (Observable + Operators)&lt;/option&gt;
-  &lt;option value="salsa-cutoff"&gt;4. salsa-cutoff (Canonical Schema Hash Cutoff)&lt;/option&gt;
-  &lt;option value="collection-ivm"&gt;5. collection-ivm (Keyed Row Delta IVM)&lt;/option&gt;
-  &lt;option value="event-sourced-pin"&gt;6. event-sourced-pin (Event Log + Human Pin)&lt;/option&gt;
-&lt;/select&gt;
-&lt;select id="complex-wicg-op"&gt;
-  &lt;option value="switchMap"&gt;switchMap&lt;/option&gt;&lt;option value="exhaustMap"&gt;exhaustMap&lt;/option&gt;
-  &lt;option value="concatMap"&gt;concatMap&lt;/option&gt;&lt;option value="mergeMap"&gt;mergeMap&lt;/option&gt;
-&lt;/select&gt;
-&lt;select id="complex-backend-select"&gt;
-  &lt;option value="simulated"&gt;Simulated Fast&lt;/option&gt;
-  &lt;option value="worker"&gt;Live Worker (/api/prompt-step)&lt;/option&gt;
-  &lt;option value="chrome-ai"&gt;Chrome Built-in AI (LanguageModel)&lt;/option&gt;
-&lt;/select&gt;
-&lt;textarea id="context-input"&gt;Build an offline-first field inspection web app...&lt;/textarea&gt;
-&lt;button type="button" id="pin-step1-btn"&gt;Pin Manual Edit&lt;/button&gt;
-&lt;script type="module" src="/app.js"&gt;&lt;/script&gt;
-
-// 2. ENGINE_DEFS + Canonical Schema Hash &amp; Epoch Join (public/lib/engines.js)
-export const ENGINE_IDS = ["naive-effect", "async-resource", "wicg-observable", "salsa-cutoff", "collection-ivm", "event-sourced-pin"];
-export const ENGINE_DEFS = {
-  "async-resource": {
-    id: "async-resource",
-    name: "Async Resource + Epoch Barrier",
-    tagline: "Explicit Resource&lt;T&gt; state machine + AbortController + join barrier",
-    mechanism: "Tracks idle|pending|streaming|ready|stale|error|aborted per node, aborts superseded epochs, and blocks joins until all inputs match the target epoch.",
-    scalesWhere: ["Deterministic cancellation under rapid user typing via AbortSignal propagation.", "Eliminates diamond glitches on deep multi-branch DAGs via epoch join barriers."],
-    breaksWhere: ["Cosmetic wording changes still re-trigger every downstream stage.", "Does not protect manual user edits when upstream inputs change."],
-  },
-  "salsa-cutoff": {
-    id: "salsa-cutoff",
-    name: "Salsa / Adapton Early Cutoff",
-    tagline: "Structured JSON output + canonical schema-hash verification",
-    mechanism: "Separates prose rendering from canonical JSON schema fingerprints. If an upstream step re-runs on wording jitter and emits the same schemaHash, downstream nodes stay cached.",
-    scalesWhere: ["Cuts downstream LLM token spend when upstream phrasing fluctuates without changing semantics.", "Pairs with epoch barriers and AbortController for glitch-free verification."],
-    breaksWhere: ["Requires upstream steps to emit deterministic structured schemas alongside prose.", "Does not model interactive human ownership or merge conflicts."],
-  },
-};
-const schema = {
-  step: spec.step,
-  subject: keywords.slice(0, 3).join("-") || "general-spec",
-  keywords,
-  priority, // "P0" | "P1" | "P2"
-  constraints, // ["offline-first", "on-device", "audit-trail", "bounded-latency"] | ["standard-sla"]
-  rowKey: spec.rowKey ?? null,
-};
-const schemaHash = canonicalHash(schema); // 64-bit FNV-1a over sorted keys
-
-// 3. Page Bootstrap &amp; /api/prompt-step Wiring (public/app.js + src/worker.ts)
-const session = createSpecToPrdSession({
-  engineId: complexEngineSelect.value,
-  wicgOperator: complexWicgOp.value,
-  onStateChange: renderComplexSnapshot,
-  onLog: (entry) =&gt; appendLogLine(complexWireLog, `[${entry.engineId} e#${entry.epoch}] ${entry.event}`),
-});
-session.setExecutor(createBackendExecutor(complexBackendSelect.value, appendWire));
-// createBackendExecutor("worker") posts to /api/prompt-step with AbortSignal:
-const response = await fetch("/api/prompt-step", {
-  method: "POST", headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ step: spec.step, input: spec.input, latencyMs, jitterSeed, epoch, rowKey }),
-  signal: opts.signal,
-});
-// src/worker.ts -&gt; src/prompt-step.ts streams NDJSON frames bound to request.signal:
-if (url.pathname === "/api/prompt-step") return await handlePromptStep(request);</code></pre>
-      </details>
-      <details class="blueprint-details" open>
-        <summary>Core Plumbing Required Today (Browser + Edge / Protocol Contract)</summary>
-        <pre class="code-view blueprint-code" tabindex="0"><code>// public/lib/engines.js — Epoch Join Barrier &amp; Salsa Early Cutoff (maybeJoin)
-if (sig1.aborted || sig2.aborted) return;
-if (useBarrier &amp;&amp; (s1DoneEpoch !== runEpoch || s2DoneEpoch !== runEpoch)) {
-  emitLog("barrier:waiting", { runEpoch, s1DoneEpoch, s2DoneEpoch });
-  return;
-}
-if (engineId === "salsa-cutoff" &amp;&amp; s1PrevHash &amp;&amp; s2PrevHash
-    &amp;&amp; s1NewHash === s1PrevHash &amp;&amp; s2NewHash === s2PrevHash) {
-  metrics.cutoffHits += 2;
-  nodes.step3.status = "cutoff-cached";
-  nodes.step4.status = "cutoff-cached";
-  emitLog("salsa:early-cutoff", { runEpoch, s1SchemaHash: s1NewHash, s2SchemaHash: s2NewHash });
-  return;
-}
-
-// src/worker.ts + src/prompt-step.ts — Abort-aware NDJSON stream
-if (url.pathname === "/api/prompt-step") return await handlePromptStep(request);
-const stream = createPromptStepStream(params, request.signal);
-return new Response(stream, {
-  headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" }
-});</code></pre>
-      </details>
-      <div class="blueprint-shifts">
-        <div class="blueprint-shift-card">
-          <span class="blueprint-shift-label">What disappears</span>
-          <p>Ad-hoc boolean busy flags, manual timer debounce wrappers, literal <code>"undefined"</code> prompt invocations, and silent overwrites of user-edited outputs.</p>
-        </div>
-        <div class="blueprint-shift-card">
-          <span class="blueprint-shift-label">What becomes explicit</span>
-          <p>Per-node <code>Resource&lt;T&gt;</code> lifecycles (<code>idle</code>, <code>pending</code>, <code>streaming</code>, <code>ready</code>, <code>conflict</code>), epoch join barriers, concurrency operators (<code>switchMap</code>, <code>exhaustMap</code>, <code>concatMap</code>), canonical <code>schemaHash</code> cutoffs, and keyed row deltas.</p>
-        </div>
-        <div class="blueprint-shift-card">
-          <span class="blueprint-shift-label">Platform gaps remaining</span>
-          <p>Browser DOM signals and WICG <code>EventTarget.prototype.when()</code> are not yet shipped uniformly across engines, and built-in <code>LanguageModel</code> sessions do not enforce graph epoch barriers, schema-hash memoization, or conflict logs.</p>
-        </div>
-      </div>
-    </section>
   </main>
 
   <footer class="site-footer">
