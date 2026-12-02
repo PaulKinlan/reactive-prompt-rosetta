@@ -33,9 +33,10 @@
     <section class="hero">
       <h1>Reactive Prompt Models Rosetta Stone</h1>
       <p class="hero-lead">
-        Side-by-side harness running six reactive execution architectures against the same six failure-mode torture tests
-        and a 5-node Spec-to-PRD pipeline: comparing signal effects, async resource epoch barriers, WICG Observables,
-        Salsa early-cutoff hashing, keyed incremental view maintenance (IVM), and append-only human-pinned event logs.
+        Side-by-side harness running seven composable reactive runtime adapters against the same six failure-mode
+        torture tests and a 5-node Spec-to-PRD pipeline: comparing naive signal effects, async resource epoch barriers,
+        WICG Observables, Salsa early-cutoff hashing, keyed incremental view maintenance (IVM), append-only
+        human-pinned event logs, and a Composed Reference engine combining all five safeguards.
       </p>
     </section>
 
@@ -45,23 +46,25 @@
         <p>
           Bare synchronous <code>effect()</code> prompt chains hit six failure modes: <code>undefined</code> cold starts,
           out-of-order overwrites, diamond glitches, wording-jitter cascades, clobbered manual edits, and O(N) list recomputes.
-          Replacing implicit effects with epoch barriers, cancelable observables, canonical schema-hash cutoffs, keyed IVM,
-          and event-sourced pins isolates and eliminates each failure class.
+          Composing filtered cancelable observables, epoch barriers, canonical schema-hash cutoffs, keyed IVM, and
+          event-sourced pins eliminates all six hazards without introducing deadlocks.
         </p>
       </div>
       <div class="why-callout-item">
         <h2>Confirm / Falsify Signals</h2>
         <p>
-          <strong>Confirm:</strong> Naive <code>effect()</code> fails all five multi-step pathologies while specialized engines
-          record 0 glitches, 0 race corruptions, 0 jitter cascades, and preserved human edits.
-          <strong>Falsify:</strong> Epoch barriers or early cutoffs deadlock or fail to beat imperative cancellation wrappers.
+          <strong>Confirm:</strong> Naive <code>effect()</code> fails all six hazards, single-mechanism engines isolate
+          their targeted classes, and <code>composed-reference</code> scores 6/6 with 0 glitches, 0 race corruptions,
+          0 lost human edits, and deadlock-free fuzz settlement.
+          <strong>Falsify:</strong> Combined epoch barriers and early cutoffs deadlock, livelock, or lose human edits.
         </p>
       </div>
       <div class="why-callout-item">
         <h2>What To Try First</h2>
         <p>
-          Click <strong>Run All 6 Tests Across All 6 Engines</strong> below to populate the comparison scorecard, then switch to
-          <strong>Spec-to-PRD Synthesizer</strong> to pin a manual Step 1 edit and observe conflict preservation.
+          Inspect the auto-populated <strong>7-engine &times; 6-test</strong> scorecard below (streaming over live
+          <code>POST /api/prompt-step</code>), run the <strong>Deadlock Fuzz Check</strong>, then switch to
+          <strong>Spec-to-PRD Synthesizer</strong> to pin a Step 1 edit and test conflict preservation.
         </p>
       </div>
     </section>
@@ -80,7 +83,7 @@
       </div>
       <div class="try-grid">
         <div class="try-card">
-          <p><strong>1. Trigger Rapid Burst Race:</strong> Run the 5-edit out-of-order burst across all 6 engines and compare <code>naive-effect</code> overwrites against <code>async-resource</code> aborts.</p>
+          <p><strong>1. Trigger Rapid Burst Race:</strong> Run the 5-edit out-of-order burst across all 7 engines and compare <code>naive-effect</code> overwrites against <code>composed-reference</code> aborts.</p>
           <button type="button" id="try-burst-btn">Run 5-Edit Burst</button>
         </div>
         <div class="try-card">
@@ -88,7 +91,7 @@
           <button type="button" id="try-jitter-btn">Test Salsa Cutoff in PRD App</button>
         </div>
         <div class="try-card">
-          <p><strong>3. Pin Step 1 + Replay Log:</strong> Pin a manual compliance edit in Tab 2 under <code>event-sourced-pin</code>, mutate Context, and scrub the event log.</p>
+          <p><strong>3. Pin Step 1 + Replay Log:</strong> Pin a manual compliance edit in Tab 2 under <code>composed-reference</code>, mutate Context, and scrub the event log.</p>
           <button type="button" id="try-pin-btn">Test Human Pin + Replay</button>
         </div>
       </div>
@@ -97,20 +100,21 @@
     <div class="tabs-bar">
       <div class="tablist" role="tablist" aria-label="Lab modes">
         <button type="button" role="tab" id="tab-simple" class="tab-btn" aria-selected="true" aria-controls="panel-simple">
-          Simple Tests (6 Torture Matrix)
+          Simple Tests (7&times;6 Torture Matrix)
         </button>
         <button type="button" role="tab" id="tab-complex" class="tab-btn" aria-selected="false" aria-controls="panel-complex" tabindex="-1">
           Complex App Stress Test: Spec-to-PRD Synthesizer
         </button>
       </div>
-      <span class="runtime-pill" id="active-backend-pill">Backend: Simulated Fast</span>
+      <span class="runtime-pill" id="active-backend-pill">Backend: Worker /api/prompt-step</span>
     </div>
 
     <!-- TAB 1: SIMPLE TESTS -->
     <section id="panel-simple" class="tab-panel" role="tabpanel" aria-labelledby="tab-simple">
       <div class="panel-card">
         <div class="controls-row">
-          <button type="button" id="run-all-btn" class="btn-primary">Run All 6 Tests Across All 6 Engines</button>
+          <button type="button" id="run-all-btn" class="btn-primary">Run All 6 Tests Across All 7 Engines</button>
+          <button type="button" id="run-fuzz-btn">Run Engine 7 Deadlock Fuzz Check</button>
           <div class="control-inline">
             <label for="simple-wicg-op">WICG Operator:</label>
             <select id="simple-wicg-op">
@@ -127,8 +131,8 @@
           <div class="control-inline">
             <label for="simple-backend-select">Executor:</label>
             <select id="simple-backend-select">
+              <option value="worker" selected>Live Worker (/api/prompt-step)</option>
               <option value="simulated">Simulated Fast</option>
-              <option value="worker">Live Worker (/api/prompt-step)</option>
               <option value="chrome-ai">Chrome Built-in AI (LanguageModel)</option>
             </select>
           </div>
@@ -146,23 +150,29 @@
         <div class="table-wrap">
           <table class="scorecard">
             <caption>
-              Live Scorecard (<span id="scorecard-scope">Click a torture test or Run All to populate</span>). Click any engine row to inspect its core implementation below.
+              Live Scorecard (<span id="scorecard-scope">Running initial 7&times;6 matrix...</span>). Click any engine row to inspect its adapter implementation below.
             </caption>
             <thead>
               <tr>
                 <th scope="col">Engine</th>
+                <th scope="col">6-Test Matrix</th>
                 <th scope="col" class="num">Calls</th>
                 <th scope="col" class="num">Aborted</th>
                 <th scope="col" class="num">Cutoff / Reused</th>
                 <th scope="col" class="num">Glitches</th>
-                <th scope="col" class="num">Race Corruptions</th>
-                <th scope="col" class="num">Human Edits Lost</th>
+                <th scope="col" class="num">Races</th>
+                <th scope="col" class="num">Lost Pins</th>
                 <th scope="col" class="num">Est. Tokens</th>
                 <th scope="col">Status</th>
               </tr>
             </thead>
             <tbody id="scorecard-body"></tbody>
           </table>
+        </div>
+
+        <div class="fuzz-status-bar" id="fuzz-status-bar" hidden>
+          <span class="badge" id="fuzz-status-badge" data-status="idle">Fuzz: idle</span>
+          <span id="fuzz-status-summary"></span>
         </div>
 
         <div class="two-col">
@@ -190,7 +200,7 @@
       <details class="wire-details" name="wire-simple" open>
         <summary>Torture Test Execution &amp; HTTP NDJSON Wire Log</summary>
         <div class="wire-body">
-          <pre class="code-view" tabindex="0"><code id="simple-wire-log">Ready. Run any torture test to inspect step dispatches, aborts, schema hashes, and HTTP wire frames.</code></pre>
+          <pre class="code-view" tabindex="0"><code id="simple-wire-log">Initializing 7x6 scorecard over POST /api/prompt-step...</code></pre>
         </div>
       </details>
     </section>
@@ -203,11 +213,12 @@
             <label for="complex-engine-select">Active Reactive Engine</label>
             <select id="complex-engine-select">
               <option value="naive-effect">1. naive-effect (accumulate + effect)</option>
-              <option value="async-resource" selected>2. async-resource (Resource + Epoch Barrier)</option>
-              <option value="wicg-observable">3. wicg-observable (Observable + Operators)</option>
+              <option value="async-resource">2. async-resource (Resource + Epoch Barrier)</option>
+              <option value="wicg-observable">3. wicg-observable (MiniObservable + Operators)</option>
               <option value="salsa-cutoff">4. salsa-cutoff (Canonical Schema Hash Cutoff)</option>
               <option value="collection-ivm">5. collection-ivm (Keyed Row Delta IVM)</option>
               <option value="event-sourced-pin">6. event-sourced-pin (Event Log + Human Pin)</option>
+              <option value="composed-reference" selected>7. composed-reference (All 5 Primitives Composed)</option>
             </select>
           </div>
 
@@ -224,8 +235,8 @@
           <div class="control-field">
             <label for="complex-backend-select">Prompt Backend</label>
             <select id="complex-backend-select">
+              <option value="worker" selected>Live Worker (/api/prompt-step)</option>
               <option value="simulated">Simulated Fast</option>
-              <option value="worker">Live Worker (/api/prompt-step)</option>
               <option value="chrome-ai">Chrome Built-in AI (LanguageModel)</option>
             </select>
           </div>
@@ -272,32 +283,64 @@
           </div>
         </div>
 
-        <div class="dag-wrap">
-          <svg id="dag-svg" role="img" aria-labelledby="dag-svg-title" viewBox="0 0 920 155" width="920" height="155">
-            <title id="dag-svg-title">Live 5-Node Spec-to-PRD DAG State</title>
+        <div class="dag-wrap" role="region" aria-labelledby="dag-heading">
+          <div class="arch-head">
+            <span class="arch-kicker">Live DAG</span>
+            <span id="dag-heading" class="arch-heading">5-Node Spec-to-PRD Pipeline State</span>
+          </div>
+          <div class="dag-flow">
+            <section id="dag-node-input" class="dag-stage-node" data-status="ready" aria-label="Node 0 Context">
+              <span class="dag-stage-kicker">Source</span>
+              <h3 class="dag-stage-title">0. Context</h3>
+              <span id="dag-status-input" class="dag-stage-status">ready #0</span>
+            </section>
 
-            <rect id="dag-node-input" x="14" y="46" width="150" height="62" rx="5" class="svg-box-ok" />
-            <text x="24" y="68" class="svg-title">0. Context</text>
-            <text id="dag-status-input" x="24" y="92" class="svg-sub">ready #0</text>
+            <div class="arch-connector" aria-hidden="true">
+              <span class="arch-edge-label">fan-out</span>
+              <svg class="arch-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none">
+                <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
 
-            <rect id="dag-node-step1" x="210" y="12" width="176" height="58" rx="5" class="svg-box" />
-            <text x="220" y="34" class="svg-title">1. Reqs Extractor</text>
-            <text id="dag-status-step1" x="220" y="56" class="svg-sub">idle #0</text>
+            <div class="dag-diamond-branches" aria-label="Parallel diamond branches">
+              <section id="dag-node-step1" class="dag-stage-node" data-status="idle" aria-label="Node 1 Requirements Extractor">
+                <span class="dag-stage-kicker">Branch B · Pin</span>
+                <h3 class="dag-stage-title">1. Reqs Extractor</h3>
+                <span id="dag-status-step1" class="dag-stage-status">idle #0</span>
+              </section>
+              <section id="dag-node-step2" class="dag-stage-node" data-status="idle" aria-label="Node 2 Risk Analyzer">
+                <span class="dag-stage-kicker">Branch C · Skew</span>
+                <h3 class="dag-stage-title">2. Risk Analyzer</h3>
+                <span id="dag-status-step2" class="dag-stage-status">idle #0</span>
+              </section>
+            </div>
 
-            <rect id="dag-node-step2" x="210" y="84" width="176" height="58" rx="5" class="svg-box" />
-            <text x="220" y="106" class="svg-title">2. Risk Analyzer</text>
-            <text id="dag-status-step2" x="220" y="128" class="svg-sub">idle #0</text>
+            <div class="arch-connector" aria-hidden="true">
+              <span class="arch-edge-label">join</span>
+              <svg class="arch-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none">
+                <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
 
-            <rect id="dag-node-step3" x="442" y="46" width="206" height="62" rx="5" class="svg-box" />
-            <text x="454" y="68" class="svg-title">3. Feature Table IVM (6)</text>
-            <text id="dag-status-step3" x="454" y="92" class="svg-sub">idle #0</text>
+            <section id="dag-node-step3" class="dag-stage-node" data-status="idle" aria-label="Node 3 Feature Table IVM">
+              <span class="dag-stage-kicker">Keyed IVM</span>
+              <h3 class="dag-stage-title">3. Feature Table (6)</h3>
+              <span id="dag-status-step3" class="dag-stage-status">idle #0</span>
+            </section>
 
-            <rect id="dag-node-step4" x="702" y="46" width="202" height="62" rx="5" class="svg-box" />
-            <text x="714" y="68" class="svg-title">4. Executive PRD</text>
-            <text id="dag-status-step4" x="714" y="92" class="svg-sub">idle #0</text>
+            <div class="arch-connector" aria-hidden="true">
+              <span class="arch-edge-label">rollup</span>
+              <svg class="arch-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none">
+                <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
 
-            <path d="M 164 66 L 210 41 M 164 88 L 210 113 M 386 41 L 442 66 M 386 113 L 442 88 M 648 77 L 702 77" class="svg-edge" />
-          </svg>
+            <section id="dag-node-step4" class="dag-stage-node" data-status="idle" aria-label="Node 4 Executive PRD">
+              <span class="dag-stage-kicker">Sink</span>
+              <h3 class="dag-stage-title">4. Executive PRD</h3>
+              <span id="dag-status-step4" class="dag-stage-status">idle #0</span>
+            </section>
+          </div>
         </div>
 
         <div class="nodes-grid">
@@ -361,7 +404,7 @@
 
         <div class="replay-panel" id="replay-panel" hidden>
           <div class="node-head">
-            <h3>Event Log Time-Travel Replay (Model 6)</h3>
+            <h3>Event Log Time-Travel Replay (Models 6 &amp; 7)</h3>
             <span class="badge" id="replay-count-badge">0 events</span>
           </div>
           <div class="replay-controls">
@@ -403,82 +446,104 @@
       </details>
     </section>
 
-    <figure class="diagram-card">
-      <svg role="img" aria-labelledby="arch-title arch-desc" viewBox="0 0 960 270" width="960" height="270">
-        <title id="arch-title">Reactive Prompt Architecture Routing Diagram</title>
-        <desc id="arch-desc">
-          Flow from six prompt graph hazards on the left through six reactive execution models in the center
-          into the five-node Spec-to-PRD DAG on the right.
-        </desc>
+    <figure class="diagram-card" aria-labelledby="arch-title">
+      <div class="arch-head">
+        <span class="arch-kicker">Architecture</span>
+        <span id="arch-title" class="arch-heading">Reactive prompt hazards routed through 7 composable adapters into the 5-node PRD DAG</span>
+      </div>
 
-        <rect x="10" y="10" width="240" height="250" rx="6" class="svg-panel" />
-        <text x="26" y="34" class="svg-title">6 Structural Hazards</text>
-        <text x="26" y="64" class="svg-sub">1. Cold Boot undefined</text>
-        <text x="26" y="96" class="svg-sub">2. Rapid 5-Edit Burst</text>
-        <text x="26" y="128" class="svg-sub">3. Diamond A-&gt;B,C-&gt;D</text>
-        <text x="26" y="160" class="svg-sub">4. Wording Jitter</text>
-        <text x="26" y="192" class="svg-sub">5. Human Pin Overwrite</text>
-        <text x="26" y="224" class="svg-sub">6. N-Row List 1-Row Edit</text>
+      <div class="arch-origin-zone">
+        <div class="arch-zone-label">Client Runtime · Composable Engine Adapter Contract (public/lib/engines.js)</div>
+        <div class="arch-flow">
+          <section class="arch-node arch-node-client" aria-label="Six structural hazards">
+            <span class="arch-node-tag">Torture Inputs</span>
+            <h3 class="arch-node-title">6 Structural Hazards</h3>
+            <ol class="arch-steps">
+              <li>Cold Boot <code>undefined</code> subscription firing</li>
+              <li>Rapid 5-edit out-of-order burst</li>
+              <li>Diamond skew <code>A-&gt;B,C-&gt;D</code> torn epoch</li>
+              <li>Cosmetic wording jitter cascade</li>
+              <li>Human pin overwrite on upstream change</li>
+              <li><code>N</code>-row list 1-row edit recompute</li>
+            </ol>
+          </section>
 
-        <rect x="290" y="10" width="350" height="250" rx="6" class="svg-panel" />
-        <text x="306" y="34" class="svg-title">6 Reactive Models</text>
+          <div class="arch-connector" aria-hidden="true">
+            <span class="arch-edge-label">Adapter</span>
+            <svg class="arch-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none">
+              <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
 
-        <rect x="306" y="46" width="318" height="28" rx="4" class="svg-box-danger" />
-        <text x="316" y="64" class="svg-sub">1. naive-effect (accumulate + effect)</text>
+          <section class="arch-node arch-node-broker" aria-label="Seven reactive engine adapters">
+            <span class="arch-node-tag">createEngineAdapter()</span>
+            <h3 class="arch-node-title">7 Composable Reactive Models</h3>
+            <ul class="arch-model-list">
+              <li class="arch-model-item arch-model-danger"><code>1. naive-effect</code> <span>sync signal + effect (0/6)</span></li>
+              <li class="arch-model-item arch-model-accent"><code>2. async-resource</code> <span>Resource + epoch barrier (3/6)</span></li>
+              <li class="arch-model-item arch-model-accent"><code>3. wicg-observable</code> <span>MiniObservable + switch/exhaust/concat/merge (2/6)</span></li>
+              <li class="arch-model-item arch-model-ok"><code>4. salsa-cutoff</code> <span>canonical schemaHash cutoff (4/6)</span></li>
+              <li class="arch-model-item arch-model-ok"><code>5. collection-ivm</code> <span>keyed 1-row delta + rollup (4/6)</span></li>
+              <li class="arch-model-item arch-model-warn"><code>6. event-sourced-pin</code> <span>event log + pin conflict + replay (4/6)</span></li>
+              <li class="arch-model-item arch-model-pass"><code>7. composed-reference</code> <span>all 5 safeguards + fuzz check (6/6 PASS)</span></li>
+            </ul>
+          </section>
 
-        <rect x="306" y="80" width="318" height="28" rx="4" class="svg-box-accent" />
-        <text x="316" y="98" class="svg-sub">2. async-resource (Resource + epoch barrier)</text>
+          <div class="arch-connector" aria-hidden="true">
+            <span class="arch-edge-label">DAG Run</span>
+            <svg class="arch-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none">
+              <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
 
-        <rect x="306" y="114" width="318" height="28" rx="4" class="svg-box-accent" />
-        <text x="316" y="132" class="svg-sub">3. wicg-observable (switch|exhaust|concat|merge)</text>
+          <section class="arch-node arch-node-dag" aria-label="Five-node Spec-to-PRD DAG">
+            <span class="arch-node-tag">Target Graph</span>
+            <h3 class="arch-node-title">5-Node Spec-to-PRD DAG</h3>
+            <div class="arch-mini-dag">
+              <div class="arch-mini-box"><code>0. Context + Constraints</code></div>
+              <div class="arch-mini-split">
+                <div class="arch-mini-box"><code>1. Reqs (Pin)</code></div>
+                <div class="arch-mini-box"><code>2. Risks</code></div>
+              </div>
+              <div class="arch-mini-box"><code>3. Feature Table IVM (N=6)</code></div>
+              <div class="arch-mini-box"><code>4. Executive PRD Draft</code></div>
+            </div>
+            <p class="arch-footnote">Shared deterministic schema core in <code>public/lib/prompt-step-core.js</code>.</p>
+          </section>
+        </div>
+      </div>
 
-        <rect x="306" y="148" width="318" height="28" rx="4" class="svg-box-ok" />
-        <text x="316" y="166" class="svg-sub">4. salsa-cutoff (canonical schemaHash cutoff)</text>
+      <section class="arch-worker-bar" aria-label="Cloudflare Edge Worker">
+        <div class="arch-worker-head">
+          <h3 class="arch-worker-title">Cloudflare Edge Worker <code class="arch-inline-file">src/worker.ts</code> + <code class="arch-inline-file">src/prompt-step.ts</code></h3>
+          <span class="arch-worker-badge">Default Backend</span>
+        </div>
+        <p class="arch-worker-desc">
+          Streams abort-aware NDJSON over <code>POST /api/prompt-step</code> using the shared <code>derivePromptOutput()</code>
+          and <code>canonicalHash()</code> module, enforces strict CSP with <code>frame-ancestors</code>, and serves
+          <code>GET /api/health</code> plus static lab assets.
+        </p>
+      </section>
 
-        <rect x="306" y="182" width="318" height="28" rx="4" class="svg-box-ok" />
-        <text x="316" y="200" class="svg-sub">5. collection-ivm (keyed 1-row delta + rollup)</text>
-
-        <rect x="306" y="216" width="318" height="28" rx="4" class="svg-box-warn" />
-        <text x="316" y="234" class="svg-sub">6. event-sourced-pin (log + conflict + replay)</text>
-
-        <rect x="680" y="10" width="270" height="250" rx="6" class="svg-panel" />
-        <text x="696" y="34" class="svg-title">5-Node Spec-to-PRD DAG</text>
-        <rect x="700" y="48" width="230" height="32" rx="4" class="svg-box" />
-        <text x="712" y="68" class="svg-sub">0. Context + Constraints</text>
-
-        <rect x="700" y="96" width="108" height="34" rx="4" class="svg-box" />
-        <text x="708" y="117" class="svg-sub">1. Reqs (Pin)</text>
-        <rect x="822" y="96" width="108" height="34" rx="4" class="svg-box" />
-        <text x="832" y="117" class="svg-sub">2. Risks</text>
-
-        <rect x="700" y="148" width="230" height="34" rx="4" class="svg-box" />
-        <text x="712" y="169" class="svg-sub">3. Feature Table IVM (N=6)</text>
-
-        <rect x="700" y="200" width="230" height="36" rx="4" class="svg-box" />
-        <text x="712" y="222" class="svg-sub">4. Executive PRD Draft</text>
-
-        <path d="M 250 60 L 290 60 M 250 94 L 290 94 M 250 128 L 290 128 M 250 162 L 290 162 M 250 196 L 290 196 M 250 230 L 290 230" class="svg-edge" />
-        <path d="M 640 135 L 680 135" class="svg-edge-active" />
-        <path d="M 754 80 L 754 96 M 876 80 L 876 96 M 754 130 L 754 148 M 876 130 L 876 148 M 815 182 L 815 200" class="svg-edge" />
-      </svg>
       <figcaption>
-        Figure 1: Each execution model addresses a distinct subset of prompt graph hazards before feeding the 5-node Spec-to-PRD pipeline.
+        Figure 1: Each execution adapter composes a defined subset of reactive safeguards before driving the 5-node Spec-to-PRD pipeline; Engine 7 combines all five without deadlocking.
       </figcaption>
     </figure>
 
     <section id="developer-code" class="dev-blueprint" aria-labelledby="blueprint-heading">
       <div class="blueprint-header">
         <span class="blueprint-eyebrow">How This Is Set Up</span>
-        <h2 id="blueprint-heading">Implementation &amp; Reactive Engine Contract</h2>
+        <h2 id="blueprint-heading">Implementation &amp; Composable Engine Adapter Contract</h2>
         <p class="blueprint-intro">
           Multi-stage prompt graphs fail when synchronous <code>effect()</code> closures fire on <code>undefined</code> inputs,
           overlap without cancellation, propagate wording jitter, and clobber manual edits. Replacing implicit callbacks with
-          epoch-gated resources, WICG <code>when()</code> concurrency operators, canonical schema-hash cutoffs, keyed row
-          deltas, and event-sourced pins isolates each failure mode.
+          composable primitives — <code>MiniObservable</code> operators, epoch join gates, canonical <code>schemaHash</code>
+          verifiers, keyed row stores, and append-only pin stores — isolates each failure class and composes cleanly into Engine 7.
         </p>
         <div class="blueprint-files" aria-label="Implementation source files">
           <span class="blueprint-files-label">Source files:</span>
           <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-prompt-rosetta/blob/main/public/index.html" target="_blank" rel="noopener noreferrer">public/index.html</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-prompt-rosetta/blob/main/public/lib/prompt-step-core.js" target="_blank" rel="noopener noreferrer">public/lib/prompt-step-core.js</a>
           <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-prompt-rosetta/blob/main/public/lib/engines.js" target="_blank" rel="noopener noreferrer">public/lib/engines.js</a>
           <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-prompt-rosetta/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">public/app.js</a>
           <a class="blueprint-file-link" href="https://github.com/PaulKinlan/reactive-prompt-rosetta/blob/main/src/worker.ts" target="_blank" rel="noopener noreferrer">src/worker.ts</a>
@@ -488,124 +553,76 @@
       <div class="blueprint-compare">
         <div class="blueprint-col">
           <span class="blueprint-col-label blueprint-label-today">Bare effect() chain (baseline)</span>
-          <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// Raw @paulkinlan/reactive-prompt effect() chain (unguarded)
-const reqs = signal(undefined);
-const prd = signal("");
+          <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// Model 1: unguarded synchronous signal/effect chain
+const rootSig = createNaiveSignal(undefined);
+const step1Sig = createNaiveSignal(undefined);
 
-effect(() =&gt; {
+createNaiveEffect([rootSig], () =&gt; {
   // 1. Cold boot fires immediately with literal "undefined"
-  const p = prompt`Extract specs for: ${specInput.value}`;
   // 2. No AbortController: slow v1 overwrites fast v5
-  // 3. Overwrites manual user edits stored in reqs.value
-  runModel(p).then((out) =&gt; { reqs.value = out.text; });
+  // 3. Overwrites manual user edits stored in step1
+  runModel(String(rootSig.get())).then((out) =&gt; step1Sig.set(out.text));
 });
 
-effect(() =&gt; {
-  // 4. Diamond A-&gt;B,C-&gt;D runs on torn epochs; punctuation jitter cascades
-  runModel(prompt`Draft PRD: ${reqs.value} + ${risks.value}`)
-    .then((out) =&gt; { prd.value = out.text; });
+createNaiveEffect([step1Sig], () =&gt; {
+  // 4. Diamond A-&gt;B,C-&gt;D runs on torn epochs; jitter cascades
+  runModel(String(step1Sig.get())).then((out) =&gt; { prd = out.text; });
 });</code></pre>
         </div>
         <div class="blueprint-col">
-          <span class="blueprint-col-label blueprint-label-future">Structured reactive primitives (this lab)</span>
-          <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// Epoch-gated Resource + WICG when() + Salsa cutoff + Event-Sourced Pin
-const draft$ = specEl.when("input")
-  .filter((val) =&gt; val !== undefined)
-  .switchMap((val, signal) =&gt;
-    joinEpochBarrier(epoch, [
-      step1.run(val, { signal }),
-      step2.run(val, { signal }),
-    ])
-  );
+          <span class="blueprint-col-label blueprint-label-future">Composable adapter contract (Engine 7)</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// Engine 7: Composed Reference adapter (public/lib/engines.js)
+const adapter = createEngineAdapter("composed-reference");
+const channel = adapter.createStreamChannel(runPipeline); // MiniObservable switchMap
+const joinGate = adapter.createJoinGate(["step1", "step2"]); // Epoch barrier
+const cutoff = adapter.createCutoffVerifier(); // Canonical schemaHash memo
+const pinStore = adapter.createPinStore();     // Append-only event log
 
-// Skip step3/step4 when canonical schemaHash matches prior epoch
-if (s1NewHash === s1PrevHash &amp;&amp; s2NewHash === s2PrevHash) {
-  nodes.step3.status = "cutoff-cached";
-  return cachedStep3;
-}
-// Pinned human edits stay intact; upstream updates record proposals
-if (nodes.step1.pinned) eventLog.push({ type: "ConflictDetected", proposal });</code></pre>
+// Each hazard resolves through composed primitives, zero engineId switches:
+const verdict = joinGate.recordBranch("step1", epoch, { text, schemaHash });
+if (!verdict.fire) return;
+if (cutoff.verify("diamond-join", combinedHash).hit) return;
+const outcome = pinStore.applyModelOutput("step1", epoch, text);</code></pre>
         </div>
       </div>
 
       <details class="blueprint-details blueprint-setup" open>
-        <summary>Complete Page Setup: HTML Controls, Engine Contract &amp; Worker Stream</summary>
+        <summary>Complete Page Setup: Shared Core, Composable Adapter &amp; Worker Stream</summary>
         <p class="blueprint-setup-note">
-          Switcher controls in <code>public/index.html</code>, <code>ENGINE_DEFS</code> descriptors and canonical
-          <code>schemaHash</code> fingerprinting in <code>public/lib/engines.js</code>, and NDJSON streaming across
-          <code>public/app.js</code> and <code>src/worker.ts</code>.
+          Shared canonical hashing and derivation in <code>public/lib/prompt-step-core.js</code> (imported by both
+          <code>src/prompt-step.ts</code> and <code>public/lib/engines.js</code>), 7 composable adapters via
+          <code>createEngineAdapter()</code>, and live NDJSON streaming via <code>POST /api/prompt-step</code>.
         </p>
-        <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">&lt;!-- 1. Page HTML Setup (public/index.html) --&gt;
-&lt;select id="complex-engine-select"&gt;
-  &lt;option value="naive-effect"&gt;1. naive-effect (accumulate + effect)&lt;/option&gt;
-  &lt;option value="async-resource" selected&gt;2. async-resource (Resource + Epoch Barrier)&lt;/option&gt;
-  &lt;option value="wicg-observable"&gt;3. wicg-observable (Observable + Operators)&lt;/option&gt;
-  &lt;option value="salsa-cutoff"&gt;4. salsa-cutoff (Canonical Schema Hash Cutoff)&lt;/option&gt;
-  &lt;option value="collection-ivm"&gt;5. collection-ivm (Keyed Row Delta IVM)&lt;/option&gt;
-  &lt;option value="event-sourced-pin"&gt;6. event-sourced-pin (Event Log + Human Pin)&lt;/option&gt;
-&lt;/select&gt;
-&lt;select id="complex-wicg-op"&gt;
-  &lt;option value="switchMap"&gt;switchMap&lt;/option&gt;&lt;option value="exhaustMap"&gt;exhaustMap&lt;/option&gt;
-  &lt;option value="concatMap"&gt;concatMap&lt;/option&gt;&lt;option value="mergeMap"&gt;mergeMap&lt;/option&gt;
-&lt;/select&gt;
-&lt;select id="complex-backend-select"&gt;
-  &lt;option value="simulated"&gt;Simulated Fast&lt;/option&gt;
-  &lt;option value="worker"&gt;Live Worker (/api/prompt-step)&lt;/option&gt;
-  &lt;option value="chrome-ai"&gt;Chrome Built-in AI (LanguageModel)&lt;/option&gt;
-&lt;/select&gt;
-&lt;textarea id="context-input"&gt;Build an offline-first field inspection web app...&lt;/textarea&gt;
-&lt;button type="button" id="pin-step1-btn"&gt;Pin Manual Edit&lt;/button&gt;
-&lt;script type="module" src="/app.js"&gt;&lt;/script&gt;
+        <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// 1. Shared deterministic core (public/lib/prompt-step-core.js)
+// Imported identically by src/prompt-step.ts (Worker) and public/lib/engines.js (client)
+export { STOP_PHRASES, stableStringify, canonicalHash, normalizeSemanticText, sleepAbortable, derivePromptOutput };
 
-// 2. ENGINE_DEFS + Canonical Schema Hash &amp; Epoch Join (public/lib/engines.js)
-export const ENGINE_IDS = ["naive-effect", "async-resource", "wicg-observable", "salsa-cutoff", "collection-ivm", "event-sourced-pin"];
-const schema = {
-  step: spec.step,
-  subject: keywords.slice(0, 3).join("-") || "general-spec",
-  keywords,
-  priority, // "P0" | "P1" | "P2"
-  constraints, // ["offline-first", "on-device", "audit-trail", "bounded-latency"] | ["standard-sla"]
-  rowKey: spec.rowKey ?? null,
-};
-const schemaHash = canonicalHash(schema); // 64-bit FNV-1a over sorted keys
+// 2. Composable reactive adapters (public/lib/engines.js)
+export const ENGINE_IDS = [
+  "naive-effect", "async-resource", "wicg-observable",
+  "salsa-cutoff", "collection-ivm", "event-sourced-pin", "composed-reference",
+];
 
-// 3. Page Bootstrap &amp; /api/prompt-step Wiring (public/app.js + src/worker.ts)
-const session = createSpecToPrdSession({
-  engineId: complexEngineSelect.value,
-  wicgOperator: complexWicgOp.value,
-  onStateChange: renderComplexSnapshot,
-  onLog: (entry) =&gt; appendLogLine(complexWireLog, `[${entry.engineId} e#${entry.epoch}] ${entry.event}`),
-});
-session.setExecutor(createBackendExecutor(complexBackendSelect.value, appendWire));
-// createBackendExecutor("worker") posts to /api/prompt-step with AbortSignal:
+// 3. Default Live Worker Executor (public/app.js -&gt; POST /api/prompt-step)
 const response = await fetch("/api/prompt-step", {
-  method: "POST", headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ step: spec.step, input: spec.input, latencyMs, jitterSeed, epoch, rowKey }),
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ step, input, latencyMs, jitterSeed, epoch, rowKey }),
   signal: opts.signal,
 });
-// src/worker.ts -&gt; src/prompt-step.ts streams NDJSON frames bound to request.signal:
+// src/worker.ts -&gt; src/prompt-step.ts streams abort-aware NDJSON frames:
 if (url.pathname === "/api/prompt-step") return await handlePromptStep(request);</code></pre>
       </details>
 
       <details class="blueprint-details">
         <summary>Core Plumbing Required Today (Browser + Edge / Protocol Contract)</summary>
-        <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// public/lib/engines.js — Epoch Join Barrier &amp; Salsa Early Cutoff (maybeJoin)
-if (sig1.aborted || sig2.aborted) return;
-if (useBarrier &amp;&amp; (s1DoneEpoch !== runEpoch || s2DoneEpoch !== runEpoch)) {
-  emitLog("barrier:waiting", { runEpoch, s1DoneEpoch, s2DoneEpoch });
-  return;
-}
-if (engineId === "salsa-cutoff" &amp;&amp; s1PrevHash &amp;&amp; s2PrevHash
-    &amp;&amp; s1NewHash === s1PrevHash &amp;&amp; s2NewHash === s2PrevHash) {
-  metrics.cutoffHits += 2;
-  nodes.step3.status = "cutoff-cached";
-  nodes.step4.status = "cutoff-cached";
-  emitLog("salsa:early-cutoff", { runEpoch, s1SchemaHash: s1NewHash, s2SchemaHash: s2NewHash });
-  return;
-}
+        <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// public/lib/engines.js — MiniObservable concurrency + per-epoch join gate
+const source$ = MiniObservable.fromEventTarget(target, "dispatch", "close")
+  .filter((env) =&gt; env !== undefined &amp;&amp; env.payload !== undefined)
+  .debounceTime(debounceMs)
+  .applyConcurrency(operator, (env, signal) =&gt; handler(env.payload, signal));
 
 // src/worker.ts + src/prompt-step.ts — Abort-aware NDJSON stream
-if (url.pathname === "/api/prompt-step") return await handlePromptStep(request);
 const stream = createPromptStepStream(params, request.signal);
 return new Response(stream, {
   headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" }
@@ -619,7 +636,7 @@ return new Response(stream, {
         </div>
         <div class="blueprint-shift-card">
           <span class="blueprint-shift-label">What becomes explicit</span>
-          <p>Per-node <code>Resource&lt;T&gt;</code> lifecycles (<code>idle</code>, <code>pending</code>, <code>streaming</code>, <code>ready</code>, <code>conflict</code>), epoch join barriers, concurrency operators (<code>switchMap</code>, <code>exhaustMap</code>, <code>concatMap</code>), canonical <code>schemaHash</code> cutoffs, and keyed row deltas.</p>
+          <p>Per-node lifecycles (<code>idle</code>, <code>running</code>, <code>streaming</code>, <code>ready</code>, <code>conflict</code>), epoch join gates, <code>MiniObservable</code> operators, canonical <code>schemaHash</code> cutoffs, keyed row deltas, and deadlock fuzz verification.</p>
         </div>
         <div class="blueprint-shift-card">
           <span class="blueprint-shift-label">Platform gaps remaining</span>

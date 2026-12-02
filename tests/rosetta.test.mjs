@@ -4,12 +4,22 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  ENGINE_CAPABILITIES,
   ENGINE_IDS,
+  TORTURE_TESTS,
+  canonicalHash as clientCanonicalHash,
+  createEngineAdapter,
   createSpecToPrdSession,
+  derivePromptOutput as clientDerivePromptOutput,
   reducePromptEvents,
+  runDeadlockFuzzCheck,
   runTortureTest,
 } from "../public/lib/engines.js";
-import { handlePromptStep } from "../src/prompt-step.ts";
+import {
+  canonicalHash as workerCanonicalHash,
+  derivePromptOutput as workerDerivePromptOutput,
+  handlePromptStep,
+} from "../src/prompt-step.ts";
 import worker from "../src/worker.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -48,7 +58,7 @@ test("2. async-resource achieves 0 glitches, 0 race corruptions, and >= 3 aborts
   assert.equal(coldBoot.passed, true);
 });
 
-test("3. wicg-observable distinguishes switchMap, exhaustMap, and concatMap execution behavior", async () => {
+test("3. wicg-observable distinguishes switchMap, exhaustMap, and concatMap via MiniObservable", async () => {
   const switchRes = await runTortureTest("wicg-observable", "rapid-burst", {
     wicgOperator: "switchMap",
   });
@@ -85,6 +95,16 @@ test("3. wicg-observable distinguishes switchMap, exhaustMap, and concatMap exec
   assert.equal(debouncedRes.metrics.calls, 1);
   assert.equal(debouncedRes.metrics.aborted, 0);
   assert.match(debouncedRes.finalOutput, /spec-v5/);
+
+  // Tab 2 session uses MiniObservable for wicg-observable (exhaustMap drops concurrent trigger)
+  const obsSession = createSpecToPrdSession({ engineId: "wicg-observable", wicgOperator: "exhaustMap" });
+  obsSession.setTiming({ latencyMs: 30, diamondSkewMs: 10 });
+  assert.equal(obsSession.getSnapshot().usesMiniObservable, true);
+  const firstRun = obsSession.updateContext("First context run");
+  const droppedRun = obsSession.updateContext("Second context dropped while busy");
+  await Promise.all([firstRun, droppedRun]);
+  assert.equal(obsSession.getSnapshot().metrics.dropped, 1);
+  obsSession.dispose();
 });
 
 test("4. salsa-cutoff achieves cutoffHits >= 1 on identical-schema wording jitter", async () => {
@@ -124,7 +144,72 @@ test("6. event-sourced-pin preserves manual edits (humanEditsLost === 0) and rep
   assert.equal(replayA.steps.step1.pinned, true);
 });
 
-test("7. Worker POST /api/prompt-step streams valid NDJSON and stops on AbortSignal", async () => {
+test("7. Engine 7 (composed-reference) passes all 6/6 torture hazards with 0 glitches, races, or lost pins", async () => {
+  assert.ok(ENGINE_IDS.includes("composed-reference"));
+  let passCount = 0;
+  for (const t of TORTURE_TESTS) {
+    const res = await runTortureTest("composed-reference", t.id);
+    assert.equal(res.passed, true, `composed-reference failed torture test ${t.id}`);
+    assert.equal(res.metrics.glitches, 0, `unexpected glitch in ${t.id}`);
+    assert.equal(res.metrics.raceCorruptions, 0, `unexpected race in ${t.id}`);
+    assert.equal(res.metrics.humanEditsLost, 0, `unexpected lost human edit in ${t.id}`);
+    passCount += 1;
+  }
+  assert.equal(passCount, 6);
+});
+
+test("8. Engine 7 (composed-reference) deadlock/livelock fuzz check settles cleanly under interleaved operations", async () => {
+  const fuzz = await runDeadlockFuzzCheck("composed-reference", { timeoutMs: 4000 });
+  assert.equal(fuzz.deadlocked, false, "composed-reference deadlocked under interleaved edits");
+  assert.equal(fuzz.livelocked, false, "composed-reference livelocked under interleaved edits");
+  assert.equal(fuzz.nodesSettled, true, `expected terminal node states, got ${JSON.stringify(fuzz.nodeStatuses)}`);
+  assert.equal(fuzz.replayDeterministic, true, "event log replay must be deterministic");
+  assert.equal(fuzz.metrics.glitches, 0);
+  assert.equal(fuzz.metrics.raceCorruptions, 0);
+  assert.equal(fuzz.metrics.humanEditsLost, 0);
+  assert.ok(fuzz.metrics.cutoffHits >= 1, `expected cutoffHits >= 1, got ${fuzz.metrics.cutoffHits}`);
+  assert.ok(fuzz.metrics.reusedRows >= 5, `expected reusedRows >= 5, got ${fuzz.metrics.reusedRows}`);
+  assert.equal(fuzz.passed, true);
+});
+
+test("9. Composable adapter contract holds across all 7 engines and shared prompt-step-core matches Worker", () => {
+  assert.equal(ENGINE_IDS.length, 7);
+
+  for (const id of ENGINE_IDS) {
+    const adapter = createEngineAdapter(id);
+    assert.equal(adapter.id, id);
+    assert.deepEqual(adapter.capabilities, ENGINE_CAPABILITIES[id]);
+    assert.equal(typeof adapter.createStreamChannel, "function");
+    assert.equal(typeof adapter.createJoinGate, "function");
+    assert.equal(typeof adapter.createCutoffVerifier, "function");
+    assert.equal(typeof adapter.createCollectionStore, "function");
+    assert.equal(typeof adapter.createPinStore, "function");
+    assert.equal(typeof adapter.runColdBootGraph, "function");
+  }
+
+  // Verify Worker and Client share exact canonical derivation from prompt-step-core.js
+  assert.equal(clientCanonicalHash, workerCanonicalHash);
+  assert.equal(clientDerivePromptOutput, workerDerivePromptOutput);
+  const sample = {
+    step: "step1",
+    prompt: "Please build offline-first P0 audit search!",
+    input: "Please build offline-first P0 audit search!",
+    latencyMs: 25,
+    jitterSeed: 1,
+    epoch: 3,
+    rowKey: null,
+    mode: "step",
+  };
+  assert.deepEqual(clientDerivePromptOutput(sample), workerDerivePromptOutput(sample));
+
+  // Verify runTortureTest and createSpecToPrdSession contain zero hardcoded `engineId ===` branching
+  const enginesSrc = fs.readFileSync(path.join(ROOT, "public/lib/engines.js"), "utf8");
+  const tortureSection = enginesSrc.slice(enginesSrc.indexOf("export async function runTortureTest"));
+  assert.equal(/\bengineId\s*===/.test(tortureSection), false, "engines.js must not branch on engineId === in harness/session");
+  assert.equal(/\bengineId\s*!==/.test(tortureSection), false, "engines.js must not branch on engineId !== in harness/session");
+});
+
+test("10. Worker POST /api/prompt-step streams valid NDJSON and stops on AbortSignal", async () => {
   // Full stream case
   const reqFull = new Request("https://example.test/api/prompt-step", {
     method: "POST",
@@ -191,7 +276,7 @@ test("7. Worker POST /api/prompt-step streams valid NDJSON and stops on AbortSig
   );
 });
 
-test("8. Worker GET / and static assets apply strict CSP, no-cache headers, and route API cleanly", async () => {
+test("11. Worker GET / and static assets apply strict CSP, no-cache headers, and route API cleanly", async () => {
   const html = fs.readFileSync(path.join(ROOT, "public/index.html"), "utf8");
   const fakeEnv = {
     ASSETS: {
@@ -222,6 +307,7 @@ test("8. Worker GET / and static assets apply strict CSP, no-cache headers, and 
     "/index.html",
     "/styles.css",
     "/app.js",
+    "/lib/prompt-step-core.js",
     "/lib/engines.js",
     "/lib/syntax-highlight.js",
   ]) {
@@ -238,7 +324,7 @@ test("8. Worker GET / and static assets apply strict CSP, no-cache headers, and 
   assert.equal(healthJson.ok, true);
 });
 
-test("9. Spec-to-PRD 5-node session executes IVM single-row updates and event-sourced pin resolution", async () => {
+test("12. Spec-to-PRD 5-node session executes IVM single-row updates, pin resolution, and Engine 7 composition", async () => {
   const session = createSpecToPrdSession({ engineId: "collection-ivm" });
   session.setTiming({ latencyMs: 10, diamondSkewMs: 10 });
   await session.updateContext("Offline search app with P0 compliance");
@@ -255,27 +341,78 @@ test("9. Spec-to-PRD 5-node session executes IVM single-row updates and event-so
   assert.equal(session.getSnapshot().nodes.step1.text, "Pinned human spec line");
   session.resolveStep1Conflict("keep-human");
   assert.equal(session.getSnapshot().nodes.step1.status, "ready");
+
+  session.setEngine("composed-reference");
+  assert.equal(session.getSnapshot().usesMiniObservable, true);
+  session.resolveStep1Conflict("accept-model");
+  await session.updateContext("Offline search app with P0 compliance");
+  const cutBefore = session.getSnapshot().metrics.cutoffHits;
+  await session.updateContext("Please offline search app with P0 compliance!", { jitter: true });
+  assert.ok(session.getSnapshot().metrics.cutoffHits > cutBefore, "Engine 7 should early-cutoff paraphrase jitter");
+  session.dispose();
 });
 
-test("10. Static security, CSP, and plain-language invariants hold across all files", () => {
-  assert.equal(ENGINE_IDS.length, 6);
-
+test("13. Static security, CSP, responsive diagram, dark mode, embed bridge, and plain-language invariants hold", () => {
   const html = fs.readFileSync(path.join(ROOT, "public/index.html"), "utf8");
+  const css = fs.readFileSync(path.join(ROOT, "public/styles.css"), "utf8");
+  const appJs = fs.readFileSync(path.join(ROOT, "public/app.js"), "utf8");
+
+  // Strict CSP HTML invariants
   assert.equal(/\sstyle\s*=/.test(html), false, "HTML must contain zero inline style attributes");
   assert.equal(/<style[\s>]/i.test(html), false, "HTML must contain zero <style> tags");
   assert.equal(/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), false, "HTML must contain zero inline <script> tags");
   assert.equal(/\son[a-z]+\s*=/i.test(html), false, "HTML must contain zero inline on*= handlers");
   assert.equal(/\bsrcdoc\s*=/i.test(html), false, "HTML must contain zero srcdoc attributes");
 
+  // External target="_blank" links must include rel="noopener noreferrer"
+  const blankLinks = html.match(/<a\b[^>]*target="_blank"[^>]*>/gi) ?? [];
+  assert.ok(blankLinks.length > 0);
+  for (const tag of blankLinks) {
+    assert.match(tag, /rel="noopener noreferrer"/i, `Missing rel="noopener noreferrer" on ${tag}`);
+  }
+
+  // Responsive @container arch-diagram: zero <text> inside any <svg>
+  const svgs = html.match(/<svg\b[\s\S]*?<\/svg>/gi) ?? [];
+  for (const svg of svgs) {
+    assert.equal(/<text\b/i.test(svg), false, "SVGs must be decorative arrows only with zero <text> elements");
+  }
+  assert.match(css, /container:\s*arch-diagram\s*\/\s*inline-size/);
+  assert.match(css, /@container\s+arch-diagram/);
+
+  // Dark mode + embed compact mode + height bridge + default live Worker
+  assert.match(css, /color-scheme:\s*light dark/);
+  assert.match(css, /light-dark\(/);
+  assert.match(css, /@media\s*\(prefers-color-scheme:\s*dark\)/);
+  assert.match(css, /:root\[data-embed="1"\]/);
+  assert.match(appJs, /aifocus:lab-height/);
+  assert.match(appJs, /ResizeObserver/);
+  assert.match(appJs, /lastRenderedTradeoffEngineId/);
+  assert.match(html, /<option value="worker" selected>/);
+
+  // Zero unsafe DOM/script sinks
   const unsafeSinkRe =
     /\b(innerHTML|outerHTML|insertAdjacentHTML|setHTMLUnsafe|createContextualFragment|document\.write|eval)\b|\bnew\s+Function\b|\bsrcdoc\b/;
-  for (const rel of ["public/app.js", "public/lib/engines.js", "public/lib/syntax-highlight.js"]) {
+  for (const rel of [
+    "public/app.js",
+    "public/lib/prompt-step-core.js",
+    "public/lib/engines.js",
+    "public/lib/syntax-highlight.js",
+  ]) {
     const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
     assert.equal(unsafeSinkRe.test(src), false, `${rel} must contain zero unsafe HTML/script sinks`);
   }
 
+  // Zero anthropomorphism across all source and documentation files
   const bannedWords = /\b(thinks|believes|knows|understands|wants|learns|remembers|brain)\b/i;
-  for (const rel of ["public/index.html", "public/app.js", "public/lib/engines.js", "src/worker.ts", "src/prompt-step.ts", "README.md"]) {
+  for (const rel of [
+    "public/index.html",
+    "public/app.js",
+    "public/lib/prompt-step-core.js",
+    "public/lib/engines.js",
+    "src/worker.ts",
+    "src/prompt-step.ts",
+    "README.md",
+  ]) {
     const content = fs.readFileSync(path.join(ROOT, rel), "utf8");
     const match = content.match(bannedWords);
     assert.equal(match, null, `${rel} contains anthropomorphic term: ${match?.[0]}`);

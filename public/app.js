@@ -1,3 +1,4 @@
+// @ts-check
 import {
   ENGINE_DEFS,
   ENGINE_IDS,
@@ -5,10 +6,57 @@ import {
   canonicalHash,
   createSpecToPrdSession,
   normalizeSemanticText,
+  runDeadlockFuzzCheck,
   runDeterministicPromptStep,
   runTortureTest,
-} from "/lib/engines.js";
-import { highlightElement } from "/lib/syntax-highlight.js";
+} from "./lib/engines.js";
+import { highlightElement } from "./lib/syntax-highlight.js";
+
+/**
+ * Configure compact embed mode (?embed=1 or framed) and rAF-throttled ResizeObserver
+ * height bridge for parent host pages.
+ */
+function setupEmbedModeAndHeightBridge() {
+  let isFramed = false;
+  try {
+    isFramed = window.self !== window.top;
+  } catch {
+    isFramed = true;
+  }
+  const embedParam = new URLSearchParams(window.location.search).get("embed") === "1";
+  if (embedParam || isFramed) {
+    document.documentElement.dataset.embed = "1";
+  }
+
+  let rafPending = false;
+  let lastPostedHeight = 0;
+
+  const emitHeight = () => {
+    rafPending = false;
+    const height = Math.ceil(document.documentElement.scrollHeight);
+    if (height === lastPostedHeight || height <= 0) return;
+    lastPostedHeight = height;
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: "aifocus:lab-height", height }, "*");
+    }
+  };
+
+  const scheduleEmit = () => {
+    if (rafPending) return;
+    rafPending = true;
+    window.requestAnimationFrame(emitHeight);
+  };
+
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(scheduleEmit);
+    observer.observe(document.documentElement);
+    if (document.body) observer.observe(document.body);
+  }
+  window.addEventListener("resize", scheduleEmit);
+  scheduleEmit();
+
+  return scheduleEmit;
+}
 
 /**
  * Helper to clear an element and append new child nodes via DOM APIs only.
@@ -55,7 +103,10 @@ function appendLogLine(codeEl, line) {
   let existing = logBuffers.get(codeEl);
   if (!existing) {
     const seed = codeEl.textContent ? codeEl.textContent.split("\n") : [];
-    existing = seed.length === 1 && seed[0].startsWith("Ready.") ? [] : seed;
+    existing =
+      seed.length === 1 && (seed[0].startsWith("Ready.") || seed[0].startsWith("Initializing "))
+        ? []
+        : seed;
     logBuffers.set(codeEl, existing);
   }
   existing.push(line);
@@ -87,13 +138,15 @@ async function detectChromeLanguageModel() {
 }
 
 /**
- * Build a prompt-step executor for Simulated Fast, Live Worker (/api/prompt-step),
+ * Build a prompt-step executor for Live Worker (/api/prompt-step), Simulated Fast,
  * or Chrome Built-in AI (LanguageModel) with automatic Worker fallback.
  *
  * @param {"simulated" | "worker" | "chrome-ai"} mode
  * @param {(line: string) => void} wireLog
+ * @returns {import("./lib/engines.js").PromptExecutor}
  */
 function createBackendExecutor(mode, wireLog) {
+  /** @type {import("./lib/engines.js").PromptExecutor} */
   const runWorkerStep = async (spec, opts = {}) => {
     const payload = {
       step: spec.step,
@@ -127,6 +180,7 @@ function createBackendExecutor(mode, wireLog) {
     const decoder = new TextDecoder();
     let buffer = "";
     let accumulated = "";
+    /** @type {import("./lib/engines.js").PromptStepResult | null} */
     let finalFrame = null;
 
     try {
@@ -153,7 +207,7 @@ function createBackendExecutor(mode, wireLog) {
         }
       }
     } catch (err) {
-      if (err && err.name === "AbortError") {
+      if (err && /** @type {any} */ (err).name === "AbortError") {
         wireLog(`[HTTP ABORT] step=${payload.step} epoch=${payload.epoch}`);
       }
       throw err;
@@ -167,6 +221,7 @@ function createBackendExecutor(mode, wireLog) {
     return finalFrame;
   };
 
+  /** @type {import("./lib/engines.js").PromptExecutor} */
   const runChromeAiStep = async (spec, opts = {}) => {
     const probe = await detectChromeLanguageModel();
     if (!probe.supported) {
@@ -177,6 +232,7 @@ function createBackendExecutor(mode, wireLog) {
     }
 
     const lm = /** @type {any} */ (globalThis).LanguageModel;
+    /** @type {any} */
     let session = null;
     try {
       session = await lm.create({
@@ -210,11 +266,16 @@ function createBackendExecutor(mode, wireLog) {
       }
       const parsed = JSON.parse(complete);
       const normalized = normalizeSemanticText(spec.input);
+      const keywords = Array.from(new Set(normalized.split(" ").filter((w) => w.length >= 2))).slice(0, 6);
+      const subject = keywords.slice(0, 3).join("-") || "general-spec";
+      /** @type {import("./lib/engines.js").PromptStepResult["schema"]} */
       const schema = {
         step: spec.step,
+        subject,
+        keywords,
         priority: parsed.priority,
-        constraints: parsed.constraints,
-        terms: normalized.split(" ").filter((w) => w.length >= 2).slice(0, 5),
+        constraints: Array.isArray(parsed.constraints) ? parsed.constraints : ["standard-sla"],
+        rowKey: spec.rowKey ?? null,
       };
       const schemaHash = canonicalHash(schema);
       wireLog(`[LanguageModel <-] step=${spec.step} schemaHash=${schemaHash}`);
@@ -230,7 +291,7 @@ function createBackendExecutor(mode, wireLog) {
         jitterSeed: spec.jitterSeed ?? 0,
       };
     } catch (err) {
-      if (err && err.name === "AbortError") {
+      if (err && /** @type {any} */ (err).name === "AbortError") {
         wireLog(`[LanguageModel ABORT] step=${spec.step}`);
         throw err;
       }
@@ -247,16 +308,15 @@ function createBackendExecutor(mode, wireLog) {
 
   if (mode === "worker") return runWorkerStep;
   if (mode === "chrome-ai") return runChromeAiStep;
-  return async (spec, opts = {}) => {
-    const res = await runDeterministicPromptStep(spec, opts);
-    return res;
-  };
+  return async (spec, opts = {}) => runDeterministicPromptStep(spec, opts);
 }
 
 /**
  * Initialize Tab 1 + Tab 2 interactive UI.
  */
 async function initApp() {
+  const scheduleHeightEmit = setupEmbedModeAndHeightBridge();
+
   const chromeBadge = /** @type {HTMLElement} */ (document.getElementById("chrome-ai-badge"));
   const activeBackendPill = /** @type {HTMLElement} */ (document.getElementById("active-backend-pill"));
 
@@ -287,6 +347,7 @@ async function initApp() {
       btn.tabIndex = selected ? 0 : -1;
       tabPanels[i].hidden = !selected;
     });
+    scheduleHeightEmit();
   }
 
   tabButtons.forEach((btn, idx) => {
@@ -310,12 +371,16 @@ async function initApp() {
   });
 
   // =========================================================================
-  // TAB 1: SIMPLE TESTS & SCORECARD
+  // TAB 1: SIMPLE TESTS & 7x6 SCORECARD
   // =========================================================================
-  const simpleWicgOp = /** @type {HTMLSelectElement} */ (document.getElementById("simple-wicg-op"));
+  const simpleWicgOp = /** @type {HTMLSelectElement} */ (/** @type {unknown} */ (document.getElementById("simple-wicg-op")));
   const simpleDebounceToggle = /** @type {HTMLInputElement} */ (document.getElementById("simple-debounce-toggle"));
-  const simpleBackendSelect = /** @type {HTMLSelectElement} */ (document.getElementById("simple-backend-select"));
+  const simpleBackendSelect = /** @type {HTMLSelectElement} */ (/** @type {unknown} */ (document.getElementById("simple-backend-select")));
   const runAllBtn = /** @type {HTMLButtonElement} */ (document.getElementById("run-all-btn"));
+  const runFuzzBtn = /** @type {HTMLButtonElement} */ (document.getElementById("run-fuzz-btn"));
+  const fuzzStatusBar = /** @type {HTMLElement} */ (document.getElementById("fuzz-status-bar"));
+  const fuzzStatusBadge = /** @type {HTMLElement} */ (document.getElementById("fuzz-status-badge"));
+  const fuzzStatusSummary = /** @type {HTMLElement} */ (document.getElementById("fuzz-status-summary"));
   const tortureBtns = /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll(".torture-btn"));
   const scorecardScope = /** @type {HTMLElement} */ (document.getElementById("scorecard-scope"));
   const scorecardBody = /** @type {HTMLElement} */ (document.getElementById("scorecard-body"));
@@ -327,8 +392,35 @@ async function initApp() {
   const simpleBreaksList = /** @type {HTMLElement} */ (document.getElementById("simple-breaks-list"));
   const simpleWireLog = /** @type {HTMLElement} */ (document.getElementById("simple-wire-log"));
 
-  let selectedCodeEngine = "naive-effect";
-  /** @type {Record<string, any>} */
+  /** @type {import("./lib/engines.js").EngineId} */
+  let selectedCodeEngine = "composed-reference";
+
+  /**
+   * @typedef {{
+   *   calls: number,
+   *   aborted: number,
+   *   cutoffOrReused: number,
+   *   glitches: number,
+   *   raceCorruptions: number,
+   *   humanEditsLost: number,
+   *   estTokens: number,
+   *   statusText: string,
+   *   statusKind: string,
+   *   perTest: Record<string, "pass" | "fail" | "pending">,
+   * }} ScorecardRow
+   */
+
+  /** @returns {Record<string, "pass" | "fail" | "pending">} */
+  function createPendingPerTest() {
+    /** @type {Record<string, "pass" | "fail" | "pending">} */
+    const map = {};
+    for (const t of TORTURE_TESTS) {
+      map[t.id] = "pending";
+    }
+    return map;
+  }
+
+  /** @type {Record<string, ScorecardRow>} */
   const scorecardRows = {};
   for (const id of ENGINE_IDS) {
     scorecardRows[id] = {
@@ -339,11 +431,13 @@ async function initApp() {
       raceCorruptions: 0,
       humanEditsLost: 0,
       estTokens: 0,
-      statusText: "idle",
+      statusText: "pending",
       statusKind: "idle",
+      perTest: createPendingPerTest(),
     };
   }
 
+  /** @param {import("./lib/engines.js").EngineId} engineId */
   function renderEngineCodeViewer(engineId) {
     selectedCodeEngine = engineId;
     const def = ENGINE_DEFS[engineId];
@@ -361,7 +455,6 @@ async function initApp() {
     renderScorecard();
   }
 
-  // Create clickable engine pills
   const pillButtons = ENGINE_IDS.map((id, idx) => {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -387,8 +480,24 @@ async function initApp() {
       strong.textContent = def.name;
       const small = document.createElement("div");
       small.textContent = def.id === "wicg-observable" ? `${def.id} (${simpleWicgOp.value})` : def.id;
-      th.append(strong, small);
+      th.appendChild(strong);
+      th.appendChild(small);
       tr.appendChild(th);
+
+      const tdMatrix = document.createElement("td");
+      const pillsWrap = document.createElement("div");
+      pillsWrap.className = "matrix-pills";
+      for (const test of TORTURE_TESTS) {
+        const pill = document.createElement("span");
+        pill.className = "matrix-pill";
+        const state = row.perTest[test.id] ?? "pending";
+        pill.dataset.result = state;
+        pill.title = `${test.label}: ${state.toUpperCase()}`;
+        pill.textContent = test.shortLabel;
+        pillsWrap.appendChild(pill);
+      }
+      tdMatrix.appendChild(pillsWrap);
+      tr.appendChild(tdMatrix);
 
       const numVals = [
         row.calls,
@@ -417,27 +526,53 @@ async function initApp() {
       return tr;
     });
     replaceNodes(scorecardBody, trs);
+    scheduleHeightEmit();
   }
 
   let simpleBusy = false;
 
-  /**
-   * @param {string} modeLabel
-   */
+  /** @param {string} modeLabel */
   function updateBackendPill(modeLabel) {
     activeBackendPill.textContent = `Backend: ${modeLabel}`;
   }
 
+  /** @param {boolean} busy */
   function setSimpleBusy(busy) {
     simpleBusy = busy;
     runAllBtn.disabled = busy;
+    runFuzzBtn.disabled = busy;
     tortureBtns.forEach((b) => {
       b.disabled = busy;
     });
   }
 
   /**
-   * Run a single torture test across all 6 engines.
+   * Build an executor for Tab 1 with optional silent fallback to deterministic local simulation
+   * if `/api/prompt-step` is unavailable during static offline preview.
+   * @param {"simulated" | "worker" | "chrome-ai"} backendMode
+   * @param {boolean} [allowFallback]
+   * @returns {import("./lib/engines.js").PromptExecutor}
+   */
+  function createSimpleExecutor(backendMode, allowFallback = false) {
+    const primary = createBackendExecutor(backendMode, (line) => appendLogLine(simpleWireLog, line));
+    if (!allowFallback || backendMode !== "worker") return primary;
+    let fellBack = false;
+    return async (spec, opts = {}) => {
+      if (fellBack) return runDeterministicPromptStep(spec, opts);
+      try {
+        return await primary(spec, opts);
+      } catch (err) {
+        if (err && /** @type {any} */ (err).name === "AbortError") throw err;
+        fellBack = true;
+        appendLogLine(simpleWireLog, "[Worker unavailable] Falling back to local deterministic prompt core");
+        updateBackendPill("Simulated Fast (Worker fallback)");
+        return runDeterministicPromptStep(spec, opts);
+      }
+    };
+  }
+
+  /**
+   * Run a single torture test across all 7 engines.
    * @param {string} testId
    */
   async function executeSingleTortureTest(testId) {
@@ -446,13 +581,17 @@ async function initApp() {
     const testMeta = TORTURE_TESTS.find((t) => t.id === testId);
     const backendMode = /** @type {"simulated" | "worker" | "chrome-ai"} */ (simpleBackendSelect.value);
     updateBackendPill(
-      backendMode === "worker" ? "Worker /api/prompt-step" : backendMode === "chrome-ai" ? "Chrome LanguageModel" : "Simulated Fast"
+      backendMode === "worker"
+        ? "Worker /api/prompt-step"
+        : backendMode === "chrome-ai"
+          ? "Chrome LanguageModel"
+          : "Simulated Fast"
     );
     scorecardScope.textContent = `${testMeta?.label ?? testId} (${simpleWicgOp.value})`;
     clearLogLines(simpleWireLog);
-    appendLogLine(simpleWireLog, `=== Running "${testMeta?.label ?? testId}" across all 6 engines ===`);
+    appendLogLine(simpleWireLog, `=== Running "${testMeta?.label ?? testId}" across all ${ENGINE_IDS.length} engines ===`);
 
-    const executor = createBackendExecutor(backendMode, (line) => appendLogLine(simpleWireLog, line));
+    const executor = createSimpleExecutor(backendMode, true);
 
     try {
       for (const id of ENGINE_IDS) {
@@ -466,13 +605,14 @@ async function initApp() {
           estTokens: 0,
           statusText: "running...",
           statusKind: "running",
+          perTest: createPendingPerTest(),
         };
       }
       renderScorecard();
 
       for (const id of ENGINE_IDS) {
         const res = await runTortureTest(id, testId, {
-          wicgOperator: /** @type {any} */ (simpleWicgOp.value),
+          wicgOperator: /** @type {import("./lib/engines.js").WicgOperator} */ (simpleWicgOp.value),
           debounceMs: simpleDebounceToggle.checked ? 25 : 0,
           executor,
           onLog: (entry) => {
@@ -482,6 +622,8 @@ async function initApp() {
             );
           },
         });
+        const perTest = createPendingPerTest();
+        perTest[testId] = res.passed ? "pass" : "fail";
         scorecardRows[id] = {
           calls: res.metrics.calls,
           aborted: res.metrics.aborted,
@@ -492,6 +634,7 @@ async function initApp() {
           estTokens: res.metrics.estTokens,
           statusText: res.passed ? "PASS" : "FAILED HAZARD",
           statusKind: res.passed ? "pass" : "fail",
+          perTest,
         };
         renderScorecard();
       }
@@ -501,20 +644,29 @@ async function initApp() {
   }
 
   /**
-   * Run all 6 torture tests across all 6 engines (36 runs) and aggregate scores.
+   * Run all 6 torture tests across all 7 engines (42 runs) concurrently per engine.
+   * @param {{ compactAutoRun?: boolean }} [runOpts]
    */
-  async function executeAllTortureTests() {
+  async function executeAllTortureTests(runOpts = {}) {
     if (simpleBusy) return;
     setSimpleBusy(true);
     const backendMode = /** @type {"simulated" | "worker" | "chrome-ai"} */ (simpleBackendSelect.value);
     updateBackendPill(
-      backendMode === "worker" ? "Worker /api/prompt-step" : backendMode === "chrome-ai" ? "Chrome LanguageModel" : "Simulated Fast"
+      backendMode === "worker"
+        ? "Worker /api/prompt-step"
+        : backendMode === "chrome-ai"
+          ? "Chrome LanguageModel"
+          : "Simulated Fast"
     );
-    scorecardScope.textContent = `All 6 Torture Tests Aggregated (${simpleWicgOp.value})`;
+    const labelSuffix = runOpts.compactAutoRun ? "auto-run" : "manual run";
+    scorecardScope.textContent = `All 6 Torture Tests × 7 Engines (${simpleWicgOp.value}, ${labelSuffix})`;
     clearLogLines(simpleWireLog);
-    appendLogLine(simpleWireLog, "=== Running 6x6 Matrix (36 reactive simulations) ===");
+    appendLogLine(
+      simpleWireLog,
+      `=== Running 7x6 Matrix (${ENGINE_IDS.length * TORTURE_TESTS.length} reactive runs via ${backendMode}) ===`
+    );
 
-    const executor = createBackendExecutor(backendMode, (line) => appendLogLine(simpleWireLog, line));
+    const executor = createSimpleExecutor(backendMode, true);
 
     try {
       for (const id of ENGINE_IDS) {
@@ -528,37 +680,70 @@ async function initApp() {
           estTokens: 0,
           statusText: "0 / 6",
           statusKind: "running",
+          perTest: createPendingPerTest(),
         };
       }
       renderScorecard();
 
-      for (const id of ENGINE_IDS) {
-        let passCount = 0;
-        for (const test of TORTURE_TESTS) {
-          const res = await runTortureTest(id, test.id, {
-            wicgOperator: /** @type {any} */ (simpleWicgOp.value),
-            debounceMs: simpleDebounceToggle.checked ? 25 : 0,
-            executor,
-          });
-          if (res.passed) passCount += 1;
-          scorecardRows[id].calls += res.metrics.calls;
-          scorecardRows[id].aborted += res.metrics.aborted;
-          scorecardRows[id].cutoffOrReused += res.metrics.cutoffHits + res.metrics.reusedRows;
-          scorecardRows[id].glitches += res.metrics.glitches;
-          scorecardRows[id].raceCorruptions += res.metrics.raceCorruptions;
-          scorecardRows[id].humanEditsLost += res.metrics.humanEditsLost;
-          scorecardRows[id].estTokens += res.metrics.estTokens;
-          appendLogLine(
-            simpleWireLog,
-            `[${id} | ${test.id}] passed=${res.passed} calls=${res.metrics.calls} aborted=${res.metrics.aborted} cutoffs=${res.metrics.cutoffHits} reused=${res.metrics.reusedRows} glitches=${res.metrics.glitches} races=${res.metrics.raceCorruptions} lostPins=${res.metrics.humanEditsLost}`
-          );
-        }
-        scorecardRows[id].statusText = `${passCount} / 6 passed`;
-        scorecardRows[id].statusKind = passCount >= 5 ? "pass" : passCount >= 3 ? "conflict" : "fail";
-        renderScorecard();
-      }
+      // Run all 7 engines in parallel so the 7x6 matrix completes quickly on initial load
+      await Promise.all(
+        ENGINE_IDS.map(async (id) => {
+          let passCount = 0;
+          for (const test of TORTURE_TESTS) {
+            const res = await runTortureTest(id, test.id, {
+              wicgOperator: /** @type {import("./lib/engines.js").WicgOperator} */ (simpleWicgOp.value),
+              debounceMs: simpleDebounceToggle.checked ? 25 : 0,
+              executor,
+            });
+            if (res.passed) passCount += 1;
+            scorecardRows[id].perTest[test.id] = res.passed ? "pass" : "fail";
+            scorecardRows[id].calls += res.metrics.calls;
+            scorecardRows[id].aborted += res.metrics.aborted;
+            scorecardRows[id].cutoffOrReused += res.metrics.cutoffHits + res.metrics.reusedRows;
+            scorecardRows[id].glitches += res.metrics.glitches;
+            scorecardRows[id].raceCorruptions += res.metrics.raceCorruptions;
+            scorecardRows[id].humanEditsLost += res.metrics.humanEditsLost;
+            scorecardRows[id].estTokens += res.metrics.estTokens;
+            appendLogLine(
+              simpleWireLog,
+              `[${id} | ${test.id}] passed=${res.passed} calls=${res.metrics.calls} aborted=${res.metrics.aborted} cutoffs=${res.metrics.cutoffHits} reused=${res.metrics.reusedRows} glitches=${res.metrics.glitches} races=${res.metrics.raceCorruptions} lostPins=${res.metrics.humanEditsLost}`
+            );
+          }
+          scorecardRows[id].statusText = passCount === 6 ? "6 / 6 PASS" : `${passCount} / 6 passed`;
+          scorecardRows[id].statusKind = passCount >= 6 ? "pass" : passCount >= 3 ? "conflict" : "fail";
+          renderScorecard();
+        })
+      );
     } finally {
       setSimpleBusy(false);
+    }
+  }
+
+  async function executeDeadlockFuzz() {
+    if (simpleBusy) return;
+    setSimpleBusy(true);
+    const backendMode = /** @type {"simulated" | "worker" | "chrome-ai"} */ (simpleBackendSelect.value);
+    const executor = createSimpleExecutor(backendMode, true);
+    fuzzStatusBar.hidden = false;
+    fuzzStatusBadge.setAttribute("data-status", "running");
+    fuzzStatusBadge.textContent = "Fuzz: running...";
+    fuzzStatusSummary.textContent = "Interleaving rapid context switches, wording jitter, human pins, conflict resolution, and keyed row deltas...";
+    appendLogLine(simpleWireLog, "=== Running Engine 7 (composed-reference) Deadlock / Livelock Fuzz Check ===");
+    try {
+      const fuzz = await runDeadlockFuzzCheck("composed-reference", { executor });
+      fuzzStatusBadge.setAttribute("data-status", fuzz.passed ? "pass" : "fail");
+      fuzzStatusBadge.textContent = fuzz.passed ? "Fuzz: 0 deadlocks PASS" : "Fuzz: FAILED";
+      fuzzStatusSummary.textContent =
+        `settled=${fuzz.nodesSettled} deadlocked=${fuzz.deadlocked} livelocked=${fuzz.livelocked} ` +
+        `glitches=${fuzz.metrics.glitches} races=${fuzz.metrics.raceCorruptions} lostPins=${fuzz.metrics.humanEditsLost} ` +
+        `cutoffs=${fuzz.metrics.cutoffHits} reusedRows=${fuzz.metrics.reusedRows} events=${fuzz.eventCount} (${fuzz.elapsedMs}ms)`;
+      appendLogLine(
+        simpleWireLog,
+        `[composed-reference | deadlock-fuzz] passed=${fuzz.passed} deadlocked=${fuzz.deadlocked} livelocked=${fuzz.livelocked} settled=${fuzz.nodesSettled} elapsed=${fuzz.elapsedMs}ms`
+      );
+    } finally {
+      setSimpleBusy(false);
+      scheduleHeightEmit();
     }
   }
 
@@ -568,15 +753,16 @@ async function initApp() {
       if (testId) executeSingleTortureTest(testId);
     });
   });
-  runAllBtn.addEventListener("click", executeAllTortureTests);
-  renderEngineCodeViewer("naive-effect");
+  runAllBtn.addEventListener("click", () => executeAllTortureTests({ compactAutoRun: false }));
+  runFuzzBtn.addEventListener("click", executeDeadlockFuzz);
+  renderEngineCodeViewer("composed-reference");
 
   // =========================================================================
   // TAB 2: COMPLEX APP STRESS TEST — SPEC-TO-PRD SYNTHESIZER
   // =========================================================================
-  const complexEngineSelect = /** @type {HTMLSelectElement} */ (document.getElementById("complex-engine-select"));
-  const complexWicgOp = /** @type {HTMLSelectElement} */ (document.getElementById("complex-wicg-op"));
-  const complexBackendSelect = /** @type {HTMLSelectElement} */ (document.getElementById("complex-backend-select"));
+  const complexEngineSelect = /** @type {HTMLSelectElement} */ (/** @type {unknown} */ (document.getElementById("complex-engine-select")));
+  const complexWicgOp = /** @type {HTMLSelectElement} */ (/** @type {unknown} */ (document.getElementById("complex-wicg-op")));
+  const complexBackendSelect = /** @type {HTMLSelectElement} */ (/** @type {unknown} */ (document.getElementById("complex-backend-select")));
   const latencySlider = /** @type {HTMLInputElement} */ (document.getElementById("latency-slider"));
   const latencyValue = /** @type {HTMLElement} */ (document.getElementById("latency-value"));
   const skewSlider = /** @type {HTMLInputElement} */ (document.getElementById("skew-slider"));
@@ -616,23 +802,10 @@ async function initApp() {
   const mCutoffs = /** @type {HTMLElement} */ (document.getElementById("m-cutoffs"));
   const mErrors = /** @type {HTMLElement} */ (document.getElementById("m-errors"));
 
-  /**
-   * Map runtime status to SVG presentation CSS class.
-   * @param {string} status
-   */
-  function svgClassForStatus(status) {
-    if (status === "ready") return "svg-box-ok";
-    if (status === "running" || status === "streaming") return "svg-box-accent";
-    if (status === "conflict") return "svg-box-warn";
-    if (status === "error") return "svg-box-danger";
-    if (status === "aborted") return "svg-box-aborted";
-    if (status === "cutoff-cached") return "svg-box-ok";
-    return "svg-box";
-  }
-
   /** @type {Map<string, { input: HTMLInputElement, badge: HTMLElement, result: HTMLElement }>} */
   const rowDomRefs = new Map();
 
+  /** @param {Array<{ id: string, title: string, detail: string, status: string, enriched: string, epoch: number }>} rows */
   function ensureIvmRowsBuilt(rows) {
     if (rowDomRefs.size === rows.length) return;
     const cards = rows.map((row) => {
@@ -647,7 +820,8 @@ async function initApp() {
       badge.className = "badge";
       badge.setAttribute("data-status", row.status);
       badge.textContent = row.status;
-      top.append(titleSpan, badge);
+      top.appendChild(titleSpan);
+      top.appendChild(badge);
 
       const controls = document.createElement("div");
       controls.className = "ivm-row-controls";
@@ -661,20 +835,28 @@ async function initApp() {
       btn.addEventListener("click", () => {
         session.updateFeatureRow(row.id, input.value);
       });
-      controls.append(input, btn);
+      controls.appendChild(input);
+      controls.appendChild(btn);
 
       const result = document.createElement("div");
       result.className = "ivm-row-result";
       result.textContent = row.enriched || "Not yet evaluated";
 
-      card.append(top, controls, result);
+      card.appendChild(top);
+      card.appendChild(controls);
+      card.appendChild(result);
       rowDomRefs.set(row.id, { input, badge, result });
       return card;
     });
     replaceNodes(ivmRowsContainer, cards);
   }
 
+  let lastRenderedTradeoffEngineId = "";
+
+  /** @param {import("./lib/engines.js").EngineId} engineId */
   function renderTradeoffs(engineId) {
+    if (engineId === lastRenderedTradeoffEngineId) return;
+    lastRenderedTradeoffEngineId = engineId;
     const def = ENGINE_DEFS[engineId];
     complexTradeoffHeading.textContent = `Where ${def.name} Scales vs. Where It Breaks`;
     complexTradeoffMechanism.textContent = def.mechanism;
@@ -683,6 +865,7 @@ async function initApp() {
     renderBulletList(complexBreaksList, def.breaksWhere);
   }
 
+  /** @param {any} snap */
   function renderComplexSnapshot(snap) {
     complexWicgOp.disabled = snap.engineId !== "wicg-observable";
     renderTradeoffs(snap.engineId);
@@ -695,11 +878,11 @@ async function initApp() {
     const nodeIds = ["input", "step1", "step2", "step3", "step4"];
     for (const id of nodeIds) {
       const node = snap.nodes[id];
-      const svgRect = document.getElementById(`dag-node-${id}`);
-      const svgText = document.getElementById(`dag-status-${id}`);
+      const dagNode = document.getElementById(`dag-node-${id}`);
+      const dagStatus = document.getElementById(`dag-status-${id}`);
       const badge = document.getElementById(`badge-${id}`);
-      if (svgRect) svgRect.setAttribute("class", svgClassForStatus(node.status));
-      if (svgText) svgText.textContent = `${node.status} #${node.epoch}`;
+      if (dagNode) dagNode.dataset.status = node.status;
+      if (dagStatus) dagStatus.textContent = `${node.status} #${node.epoch}`;
       if (badge) {
         badge.setAttribute("data-status", node.status);
         badge.textContent = `${node.status} (epoch #${node.epoch})`;
@@ -733,7 +916,7 @@ async function initApp() {
       refs.result.textContent = row.enriched || "Pending row evaluation";
     }
 
-    const showReplay = snap.engineId === "event-sourced-pin" || snap.eventLog.length > 0;
+    const showReplay = Boolean(snap.capabilities?.eventSourcedPin) || snap.eventLog.length > 0;
     replayPanel.hidden = !showReplay;
     if (showReplay) {
       const total = snap.eventLog.length;
@@ -747,11 +930,12 @@ async function initApp() {
         `status=${replayed.steps.step1.status} pinned=${replayed.steps.step1.pinned} | ` +
         `value="${replayed.steps.step1.value}"`;
     }
+    scheduleHeightEmit();
   }
 
   const session = createSpecToPrdSession({
     engineId: complexEngineSelect.value,
-    wicgOperator: /** @type {any} */ (complexWicgOp.value),
+    wicgOperator: /** @type {import("./lib/engines.js").WicgOperator} */ (complexWicgOp.value),
     onStateChange: renderComplexSnapshot,
     onLog: (entry) => {
       appendLogLine(
@@ -764,16 +948,31 @@ async function initApp() {
   function syncComplexExecutor() {
     const mode = /** @type {"simulated" | "worker" | "chrome-ai"} */ (complexBackendSelect.value);
     updateBackendPill(
-      mode === "worker" ? "Worker /api/prompt-step" : mode === "chrome-ai" ? "Chrome LanguageModel" : "Simulated Fast"
+      mode === "worker"
+        ? "Worker /api/prompt-step"
+        : mode === "chrome-ai"
+          ? "Chrome LanguageModel"
+          : "Simulated Fast"
     );
-    session.setExecutor(createBackendExecutor(mode, (line) => appendLogLine(complexWireLog, line)));
+    const primary = createBackendExecutor(mode, (line) => appendLogLine(complexWireLog, line));
+    session.setExecutor(async (spec, opts = {}) => {
+      try {
+        return await primary(spec, opts);
+      } catch (err) {
+        if (mode === "worker" && err && /** @type {any} */ (err).name !== "AbortError") {
+          appendLogLine(complexWireLog, "[Worker unavailable] Falling back to local deterministic prompt core");
+          return runDeterministicPromptStep(spec, opts);
+        }
+        throw err;
+      }
+    });
   }
 
   complexEngineSelect.addEventListener("change", () => {
     session.setEngine(complexEngineSelect.value);
   });
   complexWicgOp.addEventListener("change", () => {
-    session.setWicgOperator(/** @type {any} */ (complexWicgOp.value));
+    session.setWicgOperator(/** @type {import("./lib/engines.js").WicgOperator} */ (complexWicgOp.value));
   });
   complexBackendSelect.addEventListener("change", syncComplexExecutor);
   latencySlider.addEventListener("input", () => {
@@ -863,8 +1062,8 @@ async function initApp() {
 
   document.getElementById("try-pin-btn")?.addEventListener("click", async () => {
     activateTab(1);
-    complexEngineSelect.value = "event-sourced-pin";
-    session.setEngine("event-sourced-pin");
+    complexEngineSelect.value = "composed-reference";
+    session.setEngine("composed-reference");
     await session.updateContext(contextInput.value, { jitter: false });
     session.pinStep1(pinStep1Input.value);
     const nextText = `${contextInput.value.trim()} + P0 CSV export`;
@@ -886,6 +1085,9 @@ async function initApp() {
   syncComplexExecutor();
   renderComplexSnapshot(session.getSnapshot());
   renderScorecard();
+
+  // Auto-run compact 7-engine x 6-test matrix on initial page load so visitors see live results immediately.
+  void executeAllTortureTests({ compactAutoRun: true });
 }
 
 initApp();

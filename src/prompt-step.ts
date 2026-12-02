@@ -1,3 +1,21 @@
+import {
+  canonicalHash,
+  derivePromptOutput,
+  normalizeSemanticText,
+  sleepAbortable,
+  stableStringify,
+  STOP_PHRASES,
+} from "../public/lib/prompt-step-core.js";
+
+export {
+  canonicalHash,
+  derivePromptOutput,
+  normalizeSemanticText,
+  sleepAbortable,
+  stableStringify,
+  STOP_PHRASES,
+};
+
 export interface PromptStepParams {
   step: string;
   prompt: string;
@@ -28,139 +46,6 @@ export interface PromptStepResult {
   tokens: number;
   latencyMs: number;
   jitterSeed: number;
-}
-
-const STOP_PHRASES = /\b(please|kindly|briefly|just|actually|basically|maybe|could you|can you)\b/gi;
-
-/**
- * Deterministic 64-bit FNV-1a hex fingerprint over canonical sorted JSON.
- */
-export function canonicalHash(value: unknown): string {
-  const canonical = stableStringify(value);
-  let h1 = 0x811c9dc5;
-  let h2 = 0x9e3779b9;
-  for (let i = 0; i < canonical.length; i += 1) {
-    const code = canonical.charCodeAt(i);
-    h1 ^= code;
-    h1 = Math.imul(h1, 0x01000193);
-    h2 ^= code + (i & 0xff);
-    h2 = Math.imul(h2, 0x85ebca6b);
-  }
-  const p1 = (h1 >>> 0).toString(16).padStart(8, "0");
-  const p2 = (h2 >>> 0).toString(16).padStart(8, "0");
-  return `${p1}${p2}`;
-}
-
-function stableStringify(value: unknown): string {
-  if (value === null || typeof value !== "object") {
-    return JSON.stringify(value);
-  }
-  if (Array.isArray(value)) {
-    return `[${value.map((item) => stableStringify(item)).join(",")}]`;
-  }
-  const record = value as Record<string, unknown>;
-  const keys = Object.keys(record).sort();
-  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(record[k])}`).join(",")}}`;
-}
-
-/**
- * Normalize cosmetic wording jitter so minor punctuation/filler differences
- * hash to the same canonical prompt schema.
- */
-export function normalizeSemanticText(raw: string): string {
-  return raw
-    .replace(STOP_PHRASES, " ")
-    .replace(/[!?.:,;]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
-}
-
-export function derivePromptOutput(params: PromptStepParams): PromptStepResult {
-  const sourceText = params.input || params.prompt || "empty";
-  const normalized = normalizeSemanticText(sourceText);
-  const tokensList = normalized.split(" ").filter((t) => t.length >= 2);
-  const uniqueKeywords = Array.from(new Set(tokensList)).slice(0, 6);
-
-  const priority: "P0" | "P1" | "P2" =
-    normalized.includes("critical") || normalized.includes("p0") || normalized.includes("offline")
-      ? "P0"
-      : normalized.includes("p2") || normalized.includes("optional")
-        ? "P2"
-        : "P1";
-
-  const constraints: string[] = [];
-  if (normalized.includes("offline")) constraints.push("offline-first");
-  if (normalized.includes("local") || normalized.includes("device")) constraints.push("on-device");
-  if (normalized.includes("soc2") || normalized.includes("compliance") || normalized.includes("audit")) {
-    constraints.push("audit-trail");
-  }
-  if (normalized.includes("latency") || normalized.includes("fast")) constraints.push("bounded-latency");
-  if (constraints.length === 0) constraints.push("standard-sla");
-
-  const subject = uniqueKeywords.slice(0, 3).join("-") || "general-spec";
-
-  const schema: PromptSchema = {
-    step: params.step,
-    subject,
-    keywords: uniqueKeywords,
-    priority,
-    constraints,
-    rowKey: params.rowKey,
-  };
-  const schemaHash = canonicalHash(schema);
-
-  const jitterVariants = [
-    "Extracted deterministic structure",
-    "Synthesized normalized specification",
-    "Compiled structured analysis",
-    "Generated canonical stage summary",
-  ];
-  const jitterIndex = Math.abs(Math.trunc(params.jitterSeed)) % jitterVariants.length;
-  const opener = jitterVariants[jitterIndex];
-  const suffix = params.jitterSeed % 2 === 1 ? " [variant-b]" : "";
-
-  const text =
-    `[${params.step}#e${params.epoch}] ${opener} for ${subject} ` +
-    `(priority=${priority}, constraints=${constraints.join(",")}, ` +
-    `terms=${uniqueKeywords.join("|") || "none"})${suffix}.`;
-
-  const estTokens = Math.max(18, Math.ceil((sourceText.length + text.length) / 4));
-
-  return {
-    step: params.step,
-    epoch: params.epoch,
-    rowKey: params.rowKey,
-    text,
-    schema,
-    schemaHash,
-    tokens: estTokens,
-    latencyMs: params.latencyMs,
-    jitterSeed: params.jitterSeed,
-  };
-}
-
-function sleepAbortable(ms: number, signal?: AbortSignal | null): Promise<boolean> {
-  if (signal?.aborted) return Promise.resolve(false);
-  if (ms <= 0) return Promise.resolve(true);
-
-  return new Promise((resolve) => {
-    let settled = false;
-    const onAbort = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve(false);
-    };
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      signal?.removeEventListener("abort", onAbort);
-      resolve(true);
-    }, ms);
-
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
 }
 
 export function createPromptStepStream(
