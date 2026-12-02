@@ -33,38 +33,40 @@
     <section class="hero">
       <h1>Reactive Prompt Models Rosetta Stone</h1>
       <p class="hero-lead">
-        Side-by-side harness running seven composable reactive runtime adapters against the same six failure-mode
-        torture tests and a 5-node Spec-to-PRD pipeline: comparing naive signal effects, async resource epoch barriers,
-        WICG Observables, Salsa early-cutoff hashing, keyed incremental view maintenance (IVM), append-only
-        human-pinned event logs, and a Composed Reference engine combining all five safeguards.
+        Compare seven reactive prompt architectures head to head on the same six failure modes and a live 5-node
+        Spec-to-PRD app: bare <code>effect()</code> chains, epoch-barrier async resources,
+        <a href="https://wicg.github.io/observable/" target="_blank" rel="noopener noreferrer">WICG Observables</a>
+        with <a href="https://developer.mozilla.org/en-US/docs/Web/API/AbortController" target="_blank" rel="noopener noreferrer"><code>AbortController</code></a>,
+        <a href="https://salsa-rs.github.io/salsa/" target="_blank" rel="noopener noreferrer">Salsa early-cutoff</a>
+        hashing, keyed row-by-row updates (IVM), event-sourced human pinning, and a Composed Reference engine combining
+        all five safeguards.
       </p>
     </section>
 
-    <section class="why-callout" aria-label="Problem statement, hypothesis, and test procedure">
+    <section class="why-callout" aria-label="Why this matters, what it opens up, and how the tests work">
       <div class="why-callout-item">
-        <h2>Problem &amp; Hypothesis</h2>
+        <h2>Why This Matters</h2>
         <p>
-          Bare synchronous <code>effect()</code> prompt chains hit six failure modes: <code>undefined</code> cold starts,
-          out-of-order overwrites, diamond glitches, wording-jitter cascades, clobbered manual edits, and O(N) list recomputes.
-          Composing filtered cancelable observables, epoch barriers, canonical schema-hash cutoffs, keyed IVM, and
-          event-sourced pins eliminates all six hazards without introducing deadlocks.
+          Standard UI signals assume fast, synchronous, deterministic functions. Slow, nondeterministic model calls
+          break those assumptions in six repeatable ways: firing on empty <code>undefined</code> inputs, racing out of
+          order, mixing mismatched parallel branches, re-running downstream nodes on harmless rewording, wiping out
+          manual human edits, and recomputing whole lists when one row changes.
         </p>
       </div>
       <div class="why-callout-item">
-        <h2>Confirm / Falsify Signals</h2>
+        <h2>What This Opens Up</h2>
         <p>
-          <strong>Confirm:</strong> Naive <code>effect()</code> fails all six hazards, single-mechanism engines isolate
-          their targeted classes, and <code>composed-reference</code> scores 6/6 with 0 glitches, 0 race corruptions,
-          0 lost human edits, and deadlock-free fuzz settlement.
-          <strong>Falsify:</strong> Combined epoch barriers and early cutoffs deadlock, livelock, or lose human edits.
+          Race-free streaming pipelines, UIs that cut wasted tokens on paraphrases and single-row edits, preserved human
+          overrides with deterministic event-log replay, and a verified reference architecture (Engine 7) that passes
+          all 6 checks without deadlocks.
         </p>
       </div>
       <div class="why-callout-item">
-        <h2>What To Try First</h2>
+        <h2>How The Tests Work</h2>
         <p>
-          Inspect the auto-populated <strong>7-engine &times; 6-test</strong> scorecard below (streaming over live
-          <code>POST /api/prompt-step</code>), run the <strong>Deadlock Fuzz Check</strong>, then switch to
-          <strong>Spec-to-PRD Synthesizer</strong> to pin a Step 1 edit and test conflict preservation.
+          Tab 1 automatically runs all 6 stress tests across all 7 engines over live <code>POST /api/prompt-step</code>
+          streams and includes a randomized deadlock fuzz check. Tab 2 lets you drive the 5-node Spec-to-PRD pipeline,
+          fire rapid bursts or wording jitter, pin a manual Step 1 edit, and inspect every HTTP frame.
         </p>
       </div>
     </section>
@@ -83,15 +85,15 @@
       </div>
       <div class="try-grid">
         <div class="try-card">
-          <p><strong>1. Trigger Rapid Burst Race:</strong> Run the 5-edit out-of-order burst across all 7 engines and compare <code>naive-effect</code> overwrites against <code>composed-reference</code> aborts.</p>
-          <button type="button" id="try-burst-btn">Run 5-Edit Burst</button>
+          <p><strong>1. Compare Rapid-Typing Races:</strong> Fire 5 quick edits across all 7 engines to see <code>naive-effect</code> overwrite newer text with slow responses while <code>composed-reference</code> cancels stale runs.</p>
+          <button type="button" id="try-burst-btn">Run 5-Edit Race Burst</button>
         </div>
         <div class="try-card">
-          <p><strong>2. Jitter + Diamond Skew:</strong> Switch to Tab 2 under <code>salsa-cutoff</code>, send paraphrased wording jitter, and inspect downstream <code>cutoffHits</code>.</p>
-          <button type="button" id="try-jitter-btn">Test Salsa Cutoff in PRD App</button>
+          <p><strong>2. Skip Rewording Cascades (Early Cutoff):</strong> Open Tab 2 under <code>salsa-cutoff</code>, send a cosmetic paraphrase with the same structured meaning, and check <code>cutoffHits</code> stop downstream token spend.</p>
+          <button type="button" id="try-jitter-btn">Test Paraphrase Early Cutoff</button>
         </div>
         <div class="try-card">
-          <p><strong>3. Pin Step 1 + Replay Log:</strong> Pin a manual compliance edit in Tab 2 under <code>composed-reference</code>, mutate Context, and scrub the event log.</p>
+          <p><strong>3. Preserve a Human Edit + Replay Log:</strong> Pin a manual requirement in Tab 2 under <code>composed-reference</code>, change the upstream prompt, and scrub the event history without losing your edit.</p>
           <button type="button" id="try-pin-btn">Test Human Pin + Replay</button>
         </div>
       </div>
@@ -100,10 +102,10 @@
     <div class="tabs-bar">
       <div class="tablist" role="tablist" aria-label="Lab modes">
         <button type="button" role="tab" id="tab-simple" class="tab-btn" aria-selected="true" aria-controls="panel-simple">
-          Simple Tests (7&times;6 Torture Matrix)
+          1. 7-Engine &times; 6-Hazard Scorecard
         </button>
         <button type="button" role="tab" id="tab-complex" class="tab-btn" aria-selected="false" aria-controls="panel-complex" tabindex="-1">
-          Complex App Stress Test: Spec-to-PRD Synthesizer
+          2. 5-Node Spec-to-PRD Live Pipeline
         </button>
       </div>
       <span class="runtime-pill" id="active-backend-pill">Backend: Worker /api/prompt-step</span>
@@ -112,6 +114,7 @@
     <!-- TAB 1: SIMPLE TESTS -->
     <section id="panel-simple" class="tab-panel" role="tabpanel" aria-labelledby="tab-simple">
       <div class="panel-card">
+        <p class="small-note">Run all six failure-mode tests at once or click one hazard below to see which reactive engine prevents races, glitches, wasted tokens, and overwritten edits.</p>
         <div class="controls-row">
           <button type="button" id="run-all-btn" class="btn-primary">Run All 6 Tests Across All 7 Engines</button>
           <button type="button" id="run-fuzz-btn">Run Engine 7 Deadlock Fuzz Check</button>
@@ -139,11 +142,11 @@
         </div>
 
         <div class="torture-buttons" aria-label="Single torture test triggers">
-          <button type="button" class="torture-btn" data-test-id="cold-boot">1. Cold Boot undefined Trap</button>
-          <button type="button" class="torture-btn" data-test-id="rapid-burst">2. Rapid 5-Edit Burst</button>
-          <button type="button" class="torture-btn" data-test-id="diamond">3. Diamond Glitch (A-&gt;B,C-&gt;D)</button>
-          <button type="button" class="torture-btn" data-test-id="jitter">4. Wording Jitter Cascade</button>
-          <button type="button" class="torture-btn" data-test-id="human-pin">5. Human Edit + Upstream Change</button>
+          <button type="button" class="torture-btn" data-test-id="cold-boot">1. Empty Cold Start (undefined)</button>
+          <button type="button" class="torture-btn" data-test-id="rapid-burst">2. Rapid 5-Edit Race</button>
+          <button type="button" class="torture-btn" data-test-id="diamond">3. Diamond Mismatch (A-&gt;B,C-&gt;D)</button>
+          <button type="button" class="torture-btn" data-test-id="jitter">4. Paraphrase Early Cutoff</button>
+          <button type="button" class="torture-btn" data-test-id="human-pin">5. Human Edit vs. Upstream Change</button>
           <button type="button" class="torture-btn" data-test-id="list-ivm">6. 10-Row List + 1-Row Edit</button>
         </div>
 
@@ -208,6 +211,7 @@
     <!-- TAB 2: COMPLEX APP STRESS TEST -->
     <section id="panel-complex" class="tab-panel" role="tabpanel" aria-labelledby="tab-complex" hidden>
       <div class="panel-card">
+        <p class="small-note">Pick any engine below to drive a 5-step Spec-to-PRD pipeline and watch how it handles rapid bursts, cosmetic paraphrases, mismatched branch latencies, pinned edits, and single-row table updates.</p>
         <div class="controls-row">
           <div class="control-field">
             <label for="complex-engine-select">Active Reactive Engine</label>
@@ -258,10 +262,10 @@
         </div>
 
         <div class="controls-row">
-          <button type="button" id="complex-run-btn" class="btn-primary">Run Spec-to-PRD DAG</button>
-          <button type="button" id="complex-burst-btn">Burst 3 Rapid Edits</button>
-          <button type="button" id="complex-jitter-btn">Send Paraphrase Jitter</button>
-          <button type="button" id="complex-diamond-btn">Trigger Diamond Skew</button>
+          <button type="button" id="complex-run-btn" class="btn-primary">Run Spec-to-PRD Pipeline</button>
+          <button type="button" id="complex-burst-btn">Burst 3 Rapid Edits (Test Abort)</button>
+          <button type="button" id="complex-jitter-btn">Send Paraphrase (Test Early Cutoff)</button>
+          <button type="button" id="complex-diamond-btn">Trigger Diamond Skew (Fast B vs. Slow C)</button>
         </div>
 
         <div class="metrics-strip" aria-label="Complex pipeline live metrics">
@@ -644,6 +648,29 @@ return new Response(stream, {
         </div>
       </div>
     </section>
+
+    <details class="glossary-panel">
+      <summary>Key terms &amp; further reading</summary>
+      <dl class="glossary-list">
+        <dt><a href="https://wicg.github.io/observable/" target="_blank" rel="noopener noreferrer">WICG Observable &#8599;</a></dt>
+        <dd>Web platform proposal for native composable event streams with cancellation-aware operators like <code>switchMap</code>, <code>exhaustMap</code>, and <code>concatMap</code>.</dd>
+
+        <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/AbortController" target="_blank" rel="noopener noreferrer">AbortController &#8599;</a></dt>
+        <dd>Standard browser cancellation handle used to abort superseded model requests so slower older responses never overwrite newer output.</dd>
+
+        <dt><a href="https://salsa-rs.github.io/salsa/" target="_blank" rel="noopener noreferrer">Salsa Early-Cutoff Memoization &#8599;</a></dt>
+        <dd>Incremental computation pattern that hashes normalized structured outputs and stops downstream recomputation when wording changes without changing meaning.</dd>
+
+        <dt><a href="https://en.wikipedia.org/wiki/Reactive_programming" target="_blank" rel="noopener noreferrer">Diamond Glitch &amp; Epoch Barrier &#8599;</a></dt>
+        <dd>A temporary inconsistent state where a downstream node combines one branch from edit N with another branch from edit N-1; an epoch barrier waits until both branches match.</dd>
+
+        <dt><a href="https://en.wikipedia.org/wiki/Materialized_view" target="_blank" rel="noopener noreferrer">Keyed Incremental View Maintenance (IVM) &#8599;</a></dt>
+        <dd>Tracking list items by stable key so editing 1 row in an N-row table recomputes only that row and the final rollup.</dd>
+
+        <dt><a href="https://martinfowler.com/eaaDev/EventSourcing.html" target="_blank" rel="noopener noreferrer">Event Sourcing (Append-Only Pin Log) &#8599;</a></dt>
+        <dd>Recording every model proposal and human pin as an ordered event log so edits survive upstream updates and state replays deterministically.</dd>
+      </dl>
+    </details>
   </main>
 
   <footer class="site-footer">

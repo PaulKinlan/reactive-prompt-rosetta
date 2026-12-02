@@ -433,7 +433,8 @@ code, pre, kbd, samp {
   font-size: 0.9rem;
   line-height: 1.3;
   color: var(--ink);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
   margin-bottom: 0;
 }
 
@@ -462,7 +463,8 @@ code, pre, kbd, samp {
 .arch-steps li,
 .arch-footnote,
 .arch-worker-desc {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .arch-steps code,
@@ -494,7 +496,8 @@ code, pre, kbd, samp {
   font-size: 0.75rem;
   line-height: 1.35;
   color: var(--ink);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .arch-model-item code {
@@ -575,7 +578,8 @@ code, pre, kbd, samp {
   font-size: 0.75rem;
   color: var(--ink);
   text-align: center;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .arch-footnote {
@@ -723,14 +727,16 @@ code, pre, kbd, samp {
   font-weight: 600;
   margin-bottom: 0;
   color: var(--ink);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .dag-stage-status {
   font-family: var(--font-mono);
   font-size: 0.74rem;
   color: var(--ink-muted);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 
 .dag-stage-node[data-status="ready"] .dag-stage-status,
@@ -761,7 +767,7 @@ code, pre, kbd, samp {
   }
 }
 
-@container arch-diagram (min-width: 840px) {
+@container arch-diagram (min-width: 960px) {
   .arch-flow {
     grid-template-columns: minmax(175px, 0.9fr) auto minmax(290px, 1.45fr) auto minmax(205px, 1fr);
     align-items: stretch;
@@ -1040,6 +1046,8 @@ textarea {
 /* Scorecard Table */
 .table-wrap {
   overflow-x: auto;
+  max-inline-size: 100%;
+  -webkit-overflow-scrolling: touch;
   border: 1px solid var(--hairline);
   border-radius: var(--radius);
   margin-bottom: 1rem;
@@ -1069,6 +1077,12 @@ table.scorecard td {
   vertical-align: middle;
 }
 
+table.scorecard td {
+  overflow-wrap: break-word;
+  word-break: normal;
+  font-variant-numeric: tabular-nums;
+}
+
 table.scorecard th {
   font-size: 0.74rem;
   font-weight: 600;
@@ -1076,7 +1090,9 @@ table.scorecard th {
   letter-spacing: 0.03em;
   color: var(--ink-muted);
   background-color: var(--surface-subtle);
-  text-wrap: balance;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 table.scorecard tbody th {
@@ -1085,6 +1101,8 @@ table.scorecard tbody th {
   background-color: transparent;
   color: var(--ink);
   font-size: 0.83rem;
+  white-space: nowrap;
+  min-inline-size: 11rem;
 }
 
 table.scorecard tbody th > div {
@@ -1098,6 +1116,11 @@ table.scorecard td.num,
 table.scorecard th.num {
   text-align: right;
   font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+table.scorecard td:last-child {
+  white-space: nowrap;
 }
 
 table.scorecard tbody tr {
@@ -1115,7 +1138,8 @@ table.scorecard tbody tr.is-selected {
 /* Per-test 6-hazard matrix chips inside scorecard */
 .matrix-pills {
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  white-space: nowrap;
   gap: 0.22rem;
 }
 
@@ -1129,6 +1153,9 @@ table.scorecard tbody tr.is-selected {
   border: 1px solid var(--hairline-strong);
   background-color: var(--surface-subtle);
   color: var(--ink-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  overflow-wrap: normal;
 }
 
 .matrix-pill[data-result="pass"] {
@@ -1176,6 +1203,8 @@ table.scorecard tbody tr.is-selected {
   background-color: var(--surface-subtle);
   color: var(--ink);
   white-space: nowrap;
+  flex-shrink: 0;
+  overflow-wrap: normal;
 }
 
 .badge-ok,
@@ -1289,7 +1318,8 @@ pre.code-view {
   padding: 0.55rem 0.7rem;
   min-height: 3rem;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
   color: var(--ink);
 }
 
@@ -1325,7 +1355,8 @@ pre.code-view {
   padding: 0.4rem 0.55rem;
   border-radius: 4px;
   margin: 0.4rem 0 0.6rem;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
   color: var(--ink);
 }
 
@@ -1371,13 +1402,14 @@ pre.code-view {
   font-family: var(--font-mono);
   font-size: 0.74rem;
   color: var(--ink-muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 /* Metrics Strip */
 .metrics-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   gap: 0.6rem;
   margin-bottom: 1rem;
 }
@@ -1798,3 +1830,62 @@ details.wire-details[open] summary {
 .hl-hdr { color: #5eead4; font-weight: 500; }
 .hl-ok { color: #4ade80; font-weight: 600; }
 .hl-deny { color: #fca5a5; font-weight: 600; }
+
+.small-note {
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.glossary-panel {
+  margin: 1.5rem 0;
+  background: var(--surface);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius);
+  padding: 0.9rem 1.1rem;
+  color: var(--ink);
+}
+
+.glossary-panel > summary {
+  cursor: pointer;
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
+  font-weight: 500;
+  color: var(--ink);
+  list-style-position: outside;
+}
+
+.glossary-panel[open] > summary {
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.glossary-list {
+  margin: 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.glossary-list dt {
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--ink);
+}
+
+.glossary-list dt a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.glossary-list dt a:hover {
+  text-decoration: underline;
+}
+
+.glossary-list dd {
+  margin: 0.15rem 0 0;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
